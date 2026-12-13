@@ -17,10 +17,41 @@ struct ContentView: View {
     @State private var testing = false
     @State private var speed = ""
     @State private var server: Socks5Server?
+    @State private var subURL = ""
+    @State private var subNodes: [ProxyNode] = []
+    @State private var importing = false
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    TextField("订阅地址（任意机场 / sing-box / Clash / 节点列表）", text: $subURL)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
+                    Button(importing ? "解析中…" : "导入订阅") { Task { await importSubscription() } }
+                        .disabled(importing || subURL.isEmpty)
+                    if !subNodes.isEmpty {
+                        Text("共 \(subNodes.count) 个节点，按协议自动匹配内核").font(.footnote).foregroundStyle(.secondary)
+                        ForEach(subNodes.prefix(30)) { node in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(node.name).font(.footnote)
+                                    Text("\(node.server):\(node.port)").font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(node.type.uppercased()).font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(Color.secondary.opacity(0.15)).clipShape(Capsule())
+                                Text(node.engine).font(.caption2).foregroundStyle(.blue)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("订阅导入")
+                } footer: {
+                    Text("协议自动匹配内核（sing-box / hysteria2 / xray）。全局代理需要 Network Extension 权限的付费证书，本版本提供本地 SOCKS5。")
+                }
+
                 Section("面板账号") {
                     TextField("面板地址，如 http://1.2.3.4:8090", text: $panelURL)
                         .textInputAutocapitalization(.never)
@@ -162,6 +193,23 @@ struct ContentView: View {
                 log(speed)
             }
         }.resume()
+    }
+
+    private func importSubscription() async {
+        importing = true
+        defer { importing = false }
+        guard let url = URL(string: subURL.trimmingCharacters(in: .whitespaces)) else {
+            log("订阅地址无效")
+            return
+        }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            let nodes = SubscriptionParser.parse(data: data)
+            subNodes = nodes
+            log("订阅解析完成：\(nodes.count) 个节点")
+        } catch {
+            log("订阅导入失败：\(error.localizedDescription)")
+        }
     }
 
     private func log(_ line: String) {
