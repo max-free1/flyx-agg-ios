@@ -1,0 +1,29 @@
+name: libbox-framework
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Install gomobile
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
+      - name: Fetch sing-box
+        run: git clone --depth 1 --branch v1.12.0 https://github.com/SagerNet/sing-box.git sing-box || git clone --depth 1 https://github.com/SagerNet/sing-box.git sing-box
+      - name: Build libbox xcframework
+        working-directory: sing-box
+        run: |
+          gomobile init
+          gomobile bind -target=ios -o "$GITHUB_WORKSPACE/Libbox.xcframework" ./experimental/libbox
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Libbox-xcframework
+          path: Libbox.xcframework
