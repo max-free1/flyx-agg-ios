@@ -262,10 +262,15 @@ struct ContentView: View {
             return
         }
         do {
-            let (data, _) = try await URLSession.shared.data(from: url)
+            let (data, response) = try await URLSession.shared.data(from: url)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             let nodes = SubscriptionParser.parse(data: data)
             subNodes = nodes
-            log("订阅解析完成：\(nodes.count) 个节点")
+            log("订阅 HTTP \(status)，解析出 \(nodes.count) 个节点")
+            if nodes.isEmpty {
+                let preview = String(data: data.prefix(120), encoding: .utf8) ?? ""
+                log("未识别到节点，内容开头：\(preview)")
+            }
         } catch {
             log("订阅导入失败：\(error.localizedDescription)")
         }

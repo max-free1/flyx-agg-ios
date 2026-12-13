@@ -41,15 +41,16 @@ final class PanelAPI {
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: ["username": username, "password": password])
-        let (data, _) = try await URLSession.shared.data(for: req)
-        let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        guard let envelope = obj, (envelope["code"] as? Int) == 0,
-              let payload = envelope["data"] as? [String: Any],
-              let token = payload["token"] as? String, !token.isEmpty else {
-            let msg = (obj?["msg"] as? String) ?? "登录失败"
-            throw NSError(domain: "flyx", code: 1, userInfo: [NSLocalizedDescriptionKey: msg])
+        let (data, response) = try await URLSession.shared.data(for: req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        if let envelope = obj, let payload = envelope["data"] as? [String: Any],
+           let token = payload["token"] as? String, !token.isEmpty {
+            return token
         }
-        return token
+        let body = String(data: data.prefix(200), encoding: .utf8) ?? ""
+        let msg = (obj?["msg"] as? String) ?? "登录失败 HTTP \(status) \(body)"
+        throw NSError(domain: "flyx", code: 1, userInfo: [NSLocalizedDescriptionKey: msg])
     }
 
     func fetchGroups() async throws -> [Group] {
@@ -58,10 +59,12 @@ final class PanelAPI {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(token, forHTTPHeaderField: "Authorization")
         req.httpBody = Data("{}".utf8)
-        let (data, _) = try await URLSession.shared.data(for: req)
-        let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let (data, response) = try await URLSession.shared.data(for: req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         guard let envelope = obj, (envelope["code"] as? Int) == 0 else {
-            let msg = (obj?["msg"] as? String) ?? "同步失败"
+            let body = String(data: data.prefix(200), encoding: .utf8) ?? ""
+            let msg = (obj?["msg"] as? String) ?? "同步失败 HTTP \(status) \(body)"
             throw NSError(domain: "flyx", code: 2, userInfo: [NSLocalizedDescriptionKey: msg])
         }
         let payload = envelope["data"] as? [String: Any] ?? [:]
