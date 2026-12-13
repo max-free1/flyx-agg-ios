@@ -9,11 +9,13 @@ final class Socks5Server {
     private let entries: [String]
     private let token: String
     private let log: (String) -> Void
+    private let fixedEndpoint: String?
 
-    init(port: UInt16, entries: [String], token: String, log: @escaping (String) -> Void) {
+    init(port: UInt16, entries: [String], token: String, fixedEndpoint: String? = nil, log: @escaping (String) -> Void) {
         self.port = port
         self.entries = entries
         self.token = token
+        self.fixedEndpoint = fixedEndpoint
         self.log = log
     }
 
@@ -37,7 +39,7 @@ final class Socks5Server {
     }
 
     private func handle(_ conn: NWConnection) {
-        let session = SocksConnection(conn: conn, entries: entries, token: token, log: log)
+        let session = SocksConnection(conn: conn, entries: entries, token: token, fixedEndpoint: fixedEndpoint, log: log)
         session.start()
     }
 }
@@ -47,14 +49,16 @@ private final class SocksConnection {
     private let entries: [String]
     private let token: String
     private let log: (String) -> Void
+    private let fixedEndpoint: String?
     private var buffer = Data()
     private var stage = 0
     private var agg: AggSession?
 
-    init(conn: NWConnection, entries: [String], token: String, log: @escaping (String) -> Void) {
+    init(conn: NWConnection, entries: [String], token: String, fixedEndpoint: String?, log: @escaping (String) -> Void) {
         self.conn = conn
         self.entries = entries
         self.token = token
+        self.fixedEndpoint = fixedEndpoint
         self.log = log
     }
 
@@ -139,7 +143,11 @@ private final class SocksConnection {
     }
 
     private func connect(host: String, port: UInt16) {
-        let target = "\(host):\(port)"
+        let target = fixedEndpoint ?? "\(host):\(port)"
+        if entries.isEmpty {
+            connectDirect(target: target)
+            return
+        }
         do {
             let agg = try AggSession(entries: entries, token: token, target: target, onData: { [weak self] data in
                 self?.conn.send(content: data, completion: .contentProcessed { _ in })
@@ -154,6 +162,44 @@ private final class SocksConnection {
             log("聚合会话失败: \(error)")
             replyFailure()
         }
+    }
+
+    private func connectDirect(target: String) {
+        let parts = target.split(separator: ":")
+        guard parts.count == 2, let p = UInt16(parts[1]) else {
+            replyFailure()
+            return
+        }
+        let host = NWEndpoint.Host(String(parts[0]))
+        let direct = NWConnection(host: host, port: NWEndpoint.Port(rawValue: p)!, using: .tcp)
+        direct.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready:
+                self.conn.send(content: Data([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]), completion: .contentProcessed { _ in })
+                self.log("直连 \(target)")
+                self.pipe(local: self.conn, remote: direct)
+            case .failed, .cancelled:
+                self.replyFailure()
+            default:
+                break
+            }
+        }
+        direct.start(queue: .global())
+    }
+
+    private func pipe(local: NWConnection, remote: NWConnection) {
+        func copy(from: NWConnection, to: NWConnection) {
+            from.receive(minimumIncompleteLength: 1, maximumLength: 32 * 1024) { data, _, isComplete, error in
+                if let data, !data.isEmpty { to.send(content: data, completion: .contentProcessed { _ in }) }
+                if isComplete || error != nil {
+                    from.cancel(); to.cancel(); return
+                }
+                copy(from: from, to: to)
+            }
+        }
+        copy(from: local, to: remote)
+        copy(from: remote, to: local)
     }
 
     private func pump() {

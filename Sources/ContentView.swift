@@ -10,6 +10,8 @@ struct ContentView: View {
     @State private var username = ""
     @State private var password = ""
     @State private var groups: [PanelAPI.Group] = []
+    @State private var myNodes: [PanelAPI.NodeItem] = []
+    @State private var directEndpoint: String?
     @State private var selectedGroup = 0
     @State private var busy = false
     @State private var running = false
@@ -53,7 +55,7 @@ struct ContentView: View {
                     .foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("融合宽带 · 多入口聚合 · v0.7").font(.caption).foregroundStyle(.secondary)
+                    Text("融合宽带 · 多入口聚合 · v0.8").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(running ? "运行中" : "未启动")
@@ -234,11 +236,17 @@ struct ContentView: View {
             let token = try await PanelAPI.login(base: base, username: username, password: password)
             panelToken = token
             let api = PanelAPI(baseURL: base, token: token)
-            let list = try await api.fetchGroups()
-            groups = list
-            guard let first = list.first else { log("面板里还没有融合入口"); return }
-            apply(first)
-            log("同步成功：\(first.name)")
+            let result = try await api.fetchGroups()
+            groups = result.groups
+            myNodes = result.nodes ?? []
+            if let first = result.groups.first {
+                apply(first)
+                log("同步成功：\(first.name)，节点 \(myNodes.count) 个")
+            } else if !myNodes.isEmpty {
+                log("没有融合入口，已同步 \(myNodes.count) 个节点（可直连）")
+            } else {
+                log("面板里既没有融合入口，也没有你的转发节点")
+            }
         } catch {
             log("同步失败：\(error.localizedDescription)")
         }
@@ -285,8 +293,8 @@ struct ContentView: View {
             log("已停止")
             return
         }
-        guard !entries.isEmpty else { log("请先填写入口或登录同步"); return }
-        let srv = Socks5Server(port: UInt16(port), entries: entries, token: token) { line in
+        guard !entries.isEmpty || directEndpoint != nil else { log("请先填写入口、选择节点或登录同步"); return }
+        let srv = Socks5Server(port: UInt16(port), entries: entries, token: token, fixedEndpoint: directEndpoint) { line in
             DispatchQueue.main.async { self.log(line) }
         }
         do {

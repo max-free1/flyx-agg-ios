@@ -21,6 +21,21 @@ final class PanelAPI {
         let entitled: Bool?
     }
 
+    struct NodeItem: Decodable {
+        let id: Int64
+        let name: String?
+        let host: String?
+        let port: Int?
+        let target: String?
+        let online: Bool?
+    }
+
+    struct SyncResult: Decodable {
+        let groups: [Group]
+        let nodes: [NodeItem]?
+        let entitled: Bool?
+    }
+
     private(set) var baseURL: URL
     private(set) var token: String
 
@@ -52,7 +67,7 @@ final class PanelAPI {
         throw NSError(domain: "flyx", code: 1, userInfo: [NSLocalizedDescriptionKey: msg])
     }
 
-    func fetchGroups() async throws -> [Group] {
+    func fetchGroups() async throws -> SyncResult {
         let aggURL = baseURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/v1/user/aggregate"
         let result = try await RawHTTP.request(aggURL, method: "POST", headers: [
             "Content-Type": "application/json",
@@ -67,8 +82,7 @@ final class PanelAPI {
             throw NSError(domain: "flyx", code: 2, userInfo: [NSLocalizedDescriptionKey: msg])
         }
         let payload = envelope["data"] as? [String: Any] ?? [:]
-        let raw = payload["groups"] as? [[String: Any]] ?? []
-        let json = try JSONSerialization.data(withJSONObject: raw)
-        return try JSONDecoder().decode([Group].self, from: json)
+        let json = try JSONSerialization.data(withJSONObject: payload)
+        return try JSONDecoder().decode(SyncResult.self, from: json)
     }
 }
