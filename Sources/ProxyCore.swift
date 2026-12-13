@@ -4,7 +4,7 @@ import Libbox
 /// 用 sing-box 内核（Libbox）跑订阅节点：本地 mixed 入站 + 订阅出站。
 final class ProxyCore {
     private var service: LibboxBoxService?
-    private let bridge = PlatformBridge()
+    private let bridge = FLXPlatformBridge()
 
     var isRunning: Bool { service != nil }
 
@@ -82,26 +82,4 @@ final class ProxyCore {
         }
         return nil
     }
-}
-
-/// Libbox 需要的平台接口；非 TUN 模式大多用不到，返回安全默认值。
-final class PlatformBridge: NSObject, LibboxPlatformInterfaceProtocol {
-    func autoDetectInterfaceControl(_ fd: Int32) throws {}
-    func clearDNSCache() {}
-    func closeDefaultInterfaceMonitor(_ listener: LibboxInterfaceUpdateListener?) throws {}
-    func findConnectionOwner(_ ipProtocol: Int32, sourceAddress: String?, sourcePort: Int32, destinationAddress: String?, destinationPort: Int32) throws -> Int32 { 0 }
-    func getInterfaces() throws -> LibboxNetworkInterfaceIterator? { nil }
-    func includeAllNetworks() -> Bool { false }
-    func localDNSTransport() -> LibboxLocalDNSTransport? { nil }
-    func openTun(_ options: LibboxTunOptions?) throws -> Int32 { throw NSError(domain: "flyx.core", code: 3, userInfo: [NSLocalizedDescriptionKey: "TUN 模式未启用"]) }
-    func packageNameByUid(_ uid: Int32) throws -> String { "" }
-    func readWIFIState() -> LibboxWIFIState? { nil }
-    func sendNotification(_ notification: LibboxNotification?) throws {}
-    func startDefaultInterfaceMonitor(_ listener: LibboxInterfaceUpdateListener?) throws {}
-    func systemCertificates() -> LibboxStringIterator? { nil }
-    func uidByPackageName(_ packageName: String?) throws -> Int32 { 0 }
-    func underNetworkExtension() -> Bool { false }
-    func usePlatformAutoDetectInterfaceControl() -> Bool { false }
-    func useProcFS() -> Bool { false }
-    func writeLog(_ message: String?) {}
 }
