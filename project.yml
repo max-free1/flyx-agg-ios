@@ -17,6 +17,9 @@ targets:
         NSLocalNetworkUsageDescription: 需要访问本地回环地址提供 SOCKS5 代理
         UIBackgroundModes:
           - fetch
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.flyx.agg
