@@ -9,19 +9,13 @@ final class ProxyCore {
     var isRunning: Bool { service != nil }
 
     func start(singboxConfig: String) throws {
-        var error: NSError?
-        guard let service = LibboxNewService(singboxConfig, bridge, &error) else {
-            throw error ?? NSError(domain: "flyx.core", code: 1, userInfo: [NSLocalizedDescriptionKey: "内核创建失败"])
-        }
-        var startError: NSError?
-        if !service.start(&startError) {
-            throw startError ?? NSError(domain: "flyx.core", code: 2, userInfo: [NSLocalizedDescriptionKey: "内核启动失败"])
-        }
+        let service = try LibboxNewService(singboxConfig, bridge)
+        try service.start()
         self.service = service
     }
 
     func stop() {
-        _ = service?.close(nil)
+        try? service?.close()
         service = nil
     }
 
@@ -91,7 +85,7 @@ final class ProxyCore {
 }
 
 /// Libbox 需要的平台接口；非 TUN 模式大多用不到，返回安全默认值。
-final class PlatformBridge: NSObject, LibboxPlatformInterface {
+final class PlatformBridge: NSObject, LibboxPlatformInterfaceProtocol {
     func autoDetectInterfaceControl(_ fd: Int32) throws {}
     func clearDNSCache() {}
     func closeDefaultInterfaceMonitor(_ listener: LibboxInterfaceUpdateListener?) throws {}
