@@ -30,3 +30,6 @@ targets:
         CODE_SIGNING_ALLOWED: NO
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Bridging.h
+        OTHER_LDFLAGS:
+          - "-force_load"
+          - "$(SRCROOT)/Libbox.xcframework/ios-arm64/Libbox.framework/Libbox"
