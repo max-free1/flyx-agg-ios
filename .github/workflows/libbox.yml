@@ -21,6 +21,8 @@ jobs:
       - name: Build libbox xcframework
         working-directory: sing-box
         run: |
+          go get -tool golang.org/x/mobile/cmd/gobind@latest || go get golang.org/x/mobile/cmd/gobind@latest
+          go mod tidy
           gomobile init
           gomobile bind -target=ios -o "$GITHUB_WORKSPACE/Libbox.xcframework" ./experimental/libbox
       - uses: actions/upload-artifact@v4
