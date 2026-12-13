@@ -1,0 +1,25 @@
+name: FlyxAgg
+options:
+  bundleIdPrefix: com.flyx
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  FlyxAgg:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: FlyxAgg
+        UILaunchScreen: {}
+        NSLocalNetworkUsageDescription: 需要访问本地回环地址提供 SOCKS5 代理
+        UIBackgroundModes:
+          - fetch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.flyx.agg
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
