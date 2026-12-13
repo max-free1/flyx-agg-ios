@@ -23,93 +23,202 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("订阅地址（任意机场 / sing-box / Clash / 节点列表）", text: $subURL)
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
-                        .autocorrectionDisabled()
-                    Button(importing ? "解析中…" : "导入订阅") { Task { await importSubscription() } }
-                        .disabled(importing || subURL.isEmpty)
-                    if !subNodes.isEmpty {
-                        Text("共 \(subNodes.count) 个节点，按协议自动匹配内核").font(.footnote).foregroundStyle(.secondary)
-                        ForEach(subNodes.prefix(30)) { node in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(node.name).font(.footnote)
-                                    Text("\(node.server):\(node.port)").font(.caption2).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(node.type.uppercased()).font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(Color.secondary.opacity(0.15)).clipShape(Capsule())
-                                Text(node.engine).font(.caption2).foregroundStyle(.blue)
-                            }
+            ScrollView {
+                VStack(spacing: 14) {
+                    header
+                    accountCard
+                    subscriptionCard
+                    aggregateCard
+                    actionsCard
+                    logCard
+                }
+                .padding(16)
+            }
+            .background(
+                LinearGradient(colors: [Color(red: 0.05, green: 0.07, blue: 0.12), Color(red: 0.08, green: 0.12, blue: 0.2)],
+                               startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            )
+            .navigationTitle("FlyxAgg")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "bolt.horizontal.circle.fill")
+                    .font(.system(size: 30))
+                    .foregroundStyle(.cyan)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("FlyxAgg").font(.title2.bold())
+                    Text("融合宽带 · 多入口聚合").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(running ? "运行中" : "未启动")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(running ? Color.green.opacity(0.2) : Color.white.opacity(0.08))
+                    .foregroundStyle(running ? .green : .secondary)
+                    .clipShape(Capsule())
+            }
+            if !speed.isEmpty {
+                Text(speed).font(.caption).foregroundStyle(.cyan)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardBackground)
+    }
+
+    private var accountCard: some View {
+        card(title: "面板账号", icon: "person.crop.circle") {
+            field("面板地址", text: $panelURL, placeholder: "http://1.2.3.4:8090")
+            field("用户名", text: $username, placeholder: "账号")
+            secureField("密码", text: $password)
+            Button {
+                Task { await sync() }
+            } label: {
+                Label(busy ? "同步中…" : "登录并同步入口", systemImage: "arrow.triangle.2.circlepath")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(busy)
+
+            if !groups.isEmpty {
+                Picker("融合入口", selection: $selectedGroup) {
+                    ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
+                        Text(group.name).tag(index)
+                    }
+                }
+                .pickerStyle(.menu)
+                .onChange(of: selectedGroup) { _ in apply(groups[selectedGroup]) }
+            }
+        }
+    }
+
+    private var subscriptionCard: some View {
+        card(title: "订阅导入", icon: "link") {
+            field("订阅地址", text: $subURL, placeholder: "任意机场 / sing-box / Clash")
+            Button {
+                Task { await importSubscription() }
+            } label: {
+                Label(importing ? "解析中…" : "导入订阅", systemImage: "square.and.arrow.down")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(importing || subURL.isEmpty)
+
+            if !subNodes.isEmpty {
+                Text("共 \(subNodes.count) 个节点，按协议自动匹配内核")
+                    .font(.caption2).foregroundStyle(.secondary)
+                ForEach(subNodes.prefix(20)) { node in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(node.name).font(.footnote)
+                            Text("\(node.server):\(node.port)").font(.caption2).foregroundStyle(.secondary)
                         }
+                        Spacer()
+                        Text(node.type.uppercased())
+                            .font(.system(size: 9, weight: .bold))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Color.cyan.opacity(0.18)).clipShape(Capsule())
+                        Text(node.engine)
+                            .font(.system(size: 9))
+                            .foregroundStyle(.secondary)
                     }
-                } header: {
-                    Text("订阅导入")
-                } footer: {
-                    Text("协议自动匹配内核（sing-box / hysteria2 / xray）。全局代理需要 Network Extension 权限的付费证书，本版本提供本地 SOCKS5。")
-                }
-
-                Section("面板账号") {
-                    TextField("面板地址，如 http://1.2.3.4:8090", text: $panelURL)
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
-                        .autocorrectionDisabled()
-                    TextField("用户名", text: $username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField("密码", text: $password)
-                    Button(busy ? "同步中…" : "登录并同步入口") { Task { await sync() } }
-                        .disabled(busy)
-                    if !groups.isEmpty {
-                        Picker("融合入口", selection: $selectedGroup) {
-                            ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
-                                Text(group.name).tag(index)
-                            }
-                        }
-                        .onChange(of: selectedGroup) { _ in apply(groups[selectedGroup]) }
-                    }
-                }
-
-                Section("入口（逗号分隔，host:port）") {
-                    TextField("1.2.3.4:20000,5.6.7.8:20000", text: $entriesText, axis: .vertical)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-
-                Section("聚合密钥与端口") {
-                    TextField("token", text: $token)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Stepper("本地 SOCKS5 端口：\(port)", value: $port, in: 1024...65535)
-                }
-
-                Section {
-                    Button(running ? "停止" : "启动 SOCKS5") { toggle() }
-                        .foregroundStyle(running ? .red : .accentColor)
-                    Button(testing ? "测速中…" : "通过聚合链路测速") { runTest() }
-                        .disabled(!running || testing)
-                    if !speed.isEmpty {
-                        Text(speed).font(.footnote).foregroundStyle(.secondary)
-                    }
-                } footer: {
-                    Text("启动后把客户端（Shadowrocket 等）的 SOCKS5 指向 127.0.0.1:\(port)。iOS 会挂起后台应用，测试时保持前台。")
-                }
-
-                Section("日志") {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(logs.suffix(80), id: \.self) { line in
-                                Text(line).font(.system(.caption, design: .monospaced))
-                            }
-                        }
-                    }
-                    .frame(maxHeight: 220)
                 }
             }
-            .navigationTitle("FlyxAgg")
+        }
+    }
+
+    private var aggregateCard: some View {
+        card(title: "聚合入口", icon: "point.3.connected.trianglepath.dotted") {
+            field("入口列表（逗号分隔）", text: $entriesText, placeholder: "1.2.3.4:20000,5.6.7.8:20000")
+            field("聚合密钥", text: $token, placeholder: "token")
+            Stepper("本地 SOCKS5 端口：\(port)", value: $port, in: 1024...65535)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var actionsCard: some View {
+        card(title: "连接", icon: "play.circle") {
+            HStack(spacing: 10) {
+                Button {
+                    toggle()
+                } label: {
+                    Label(running ? "停止" : "启动 SOCKS5", systemImage: running ? "stop.fill" : "play.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(running ? .red : .cyan)
+
+                Button {
+                    runTest()
+                } label: {
+                    Label(testing ? "测速中" : "测速", systemImage: "speedometer")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!running || testing)
+            }
+            Text("启动后把客户端的 SOCKS5 指向 127.0.0.1:\(port)。")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    private var logCard: some View {
+        card(title: "日志", icon: "text.alignleft") {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(logs.suffix(80), id: \.self) { line in
+                        Text(line).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 180)
+        }
+    }
+
+    private var cardBackground: some View {
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(Color.white.opacity(0.06))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.08)))
+    }
+
+    private func card<Content: View>(title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: icon)
+                .font(.subheadline.bold())
+                .foregroundStyle(.cyan)
+            content()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardBackground)
+    }
+
+    private func field(_ label: String, text: Binding<String>, placeholder: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+            TextField(placeholder, text: text)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .padding(10)
+                .background(Color.black.opacity(0.35))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+    }
+
+    private func secureField(_ label: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+            SecureField("密码", text: text)
+                .padding(10)
+                .background(Color.black.opacity(0.35))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
     }
 
@@ -143,6 +252,23 @@ struct ContentView: View {
         if !list.isEmpty { entriesText = list.joined(separator: ",") }
         if let groupToken = group.token, !groupToken.isEmpty { token = groupToken }
         log("已填入 \(group.name)：\(list.count) 个入口")
+    }
+
+    private func importSubscription() async {
+        importing = true
+        defer { importing = false }
+        guard let url = URL(string: subURL.trimmingCharacters(in: .whitespaces)) else {
+            log("订阅地址无效")
+            return
+        }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            let nodes = SubscriptionParser.parse(data: data)
+            subNodes = nodes
+            log("订阅解析完成：\(nodes.count) 个节点")
+        } catch {
+            log("订阅导入失败：\(error.localizedDescription)")
+        }
     }
 
     private func toggle() {
@@ -193,23 +319,6 @@ struct ContentView: View {
                 log(speed)
             }
         }.resume()
-    }
-
-    private func importSubscription() async {
-        importing = true
-        defer { importing = false }
-        guard let url = URL(string: subURL.trimmingCharacters(in: .whitespaces)) else {
-            log("订阅地址无效")
-            return
-        }
-        do {
-            let (data, _) = try await URLSession.shared.data(from: url)
-            let nodes = SubscriptionParser.parse(data: data)
-            subNodes = nodes
-            log("订阅解析完成：\(nodes.count) 个节点")
-        } catch {
-            log("订阅导入失败：\(error.localizedDescription)")
-        }
     }
 
     private func log(_ line: String) {
