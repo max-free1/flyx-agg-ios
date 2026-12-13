@@ -16,6 +16,8 @@ struct ContentView: View {
     @State private var editHost = ""
     @State private var editPort = ""
     @State private var autoStarted = false
+    @State private var core = ProxyCore()
+    @State private var coreRunning = false
     @State private var selectedGroup = 0
     @State private var busy = false
     @State private var running = false
@@ -93,7 +95,7 @@ struct ContentView: View {
                     .foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("融合宽带 · 多入口聚合 · v0.9").font(.caption).foregroundStyle(.secondary)
+                    Text("融合宽带 · 内核版 v1.0").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(running ? "运行中" : "未启动")
