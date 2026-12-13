@@ -12,6 +12,10 @@ struct ContentView: View {
     @State private var groups: [PanelAPI.Group] = []
     @State private var myNodes: [PanelAPI.NodeItem] = []
     @State private var directEndpoint: String?
+    @State private var editingNode: ProxyNode?
+    @State private var editHost = ""
+    @State private var editPort = ""
+    @State private var autoStarted = false
     @State private var selectedGroup = 0
     @State private var busy = false
     @State private var running = false
@@ -40,6 +44,40 @@ struct ContentView: View {
                 LinearGradient(colors: [Color(red: 0.05, green: 0.07, blue: 0.12), Color(red: 0.08, green: 0.12, blue: 0.2)],
                                startPoint: .top, endPoint: .bottom).ignoresSafeArea()
             )
+            .onAppear {
+                if !autoStarted, !entries.isEmpty || directEndpoint != nil {
+                    autoStarted = true
+                    toggle()
+                }
+            }
+            .sheet(item: $editingNode) { node in
+                NavigationStack {
+                    Form {
+                        TextField("服务器 IP / 域名", text: $editHost)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        TextField("端口", text: $editPort).keyboardType(.numberPad)
+                        Section {
+                            Button("保存并复制改写后的节点") {
+                                if let raw = node.raw {
+                                    let rewritten = rewrite(raw: raw, host: editHost, port: editPort)
+                                    UIPasteboard.general.string = rewritten
+                                    log("已复制改写节点：\(editHost):\(editPort)")
+                                }
+                                editingNode = nil
+                            }
+                        } footer: {
+                            Text("把订阅节点的地址改成你的入口 IP:端口，粘到任意客户端即可走你的转发。")
+                        }
+                    }
+                    .navigationTitle(node.name)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("关闭") { editingNode = nil }
+                        }
+                    }
+                }
+            }
             .navigationTitle("FlyxAgg")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(.dark, for: .navigationBar)
@@ -55,7 +93,7 @@ struct ContentView: View {
                     .foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("融合宽带 · 多入口聚合 · v0.8").font(.caption).foregroundStyle(.secondary)
+                    Text("融合宽带 · 多入口聚合 · v0.9").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(running ? "运行中" : "未启动")
@@ -113,8 +151,20 @@ struct ContentView: View {
             .disabled(importing || subURL.isEmpty)
 
             if !subNodes.isEmpty {
-                Text("共 \(subNodes.count) 个节点，按协议自动匹配内核")
-                    .font(.caption2).foregroundStyle(.secondary)
+                HStack {
+                    Text("共 \(subNodes.count) 个节点，按协议自动匹配内核")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("导出改写列表") {
+                        let lines = subNodes.compactMap { node -> String? in
+                            guard let raw = node.raw else { return nil }
+                            return rewrite(raw: raw, host: node.server, port: String(node.port))
+                        }
+                        UIPasteboard.general.string = lines.joined(separator: "\n")
+                        log("已复制 \(lines.count) 个节点到剪贴板")
+                    }
+                    .font(.caption2)
+                }
                 ForEach(subNodes.prefix(20)) { node in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -129,6 +179,14 @@ struct ContentView: View {
                         Text(node.engine)
                             .font(.system(size: 9))
                             .foregroundStyle(.secondary)
+                        Button {
+                            editingNode = node
+                            editHost = node.server
+                            editPort = String(node.port)
+                        } label: {
+                            Image(systemName: "pencil")
+                        }
+                        .buttonStyle(.borderless)
                     }
                 }
             }
@@ -333,6 +391,27 @@ struct ContentView: View {
                 log(speed)
             }
         }.resume()
+    }
+
+    private func rewrite(raw: String, host: String, port: String) -> String {
+        guard let range = raw.range(of: "://") else { return raw }
+        let scheme = String(raw[raw.startIndex..<range.upperBound])
+        var rest = String(raw[range.upperBound...])
+        var suffix = ""
+        if let hash = rest.firstIndex(of: "#") {
+            suffix = String(rest[hash...])
+            rest = String(rest[..<hash])
+        }
+        var query = ""
+        if let q = rest.firstIndex(of: "?") {
+            query = String(rest[q...])
+            rest = String(rest[..<q])
+        }
+        if let at = rest.lastIndex(of: "@") {
+            let user = String(rest[..<at])
+            return scheme + user + "@" + host + ":" + port + query + suffix
+        }
+        return scheme + host + ":" + port + query + suffix
     }
 
     private func log(_ line: String) {
