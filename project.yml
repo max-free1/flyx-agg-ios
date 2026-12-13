@@ -19,7 +19,7 @@ targets:
           - fetch
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-          NSAllowsLocalNetworking: true
+        CFBundleShortVersionString: "0.6"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.flyx.agg

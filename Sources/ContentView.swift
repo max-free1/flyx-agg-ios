@@ -53,7 +53,7 @@ struct ContentView: View {
                     .foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("融合宽带 · 多入口聚合").font(.caption).foregroundStyle(.secondary)
+                    Text("融合宽带 · 多入口聚合 · v0.6").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(running ? "运行中" : "未启动")
