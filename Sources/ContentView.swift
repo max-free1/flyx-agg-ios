@@ -53,7 +53,7 @@ struct ContentView: View {
                     .foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("融合宽带 · 多入口聚合 · v0.6").font(.caption).foregroundStyle(.secondary)
+                    Text("融合宽带 · 多入口聚合 · v0.7").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(running ? "运行中" : "未启动")
@@ -262,8 +262,9 @@ struct ContentView: View {
             return
         }
         do {
-            let (data, response) = try await URLSession.shared.data(from: url)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let result = try await RawHTTP.request(url.absoluteString)
+            let data = result.body
+            let status = result.status
             let nodes = SubscriptionParser.parse(data: data)
             subNodes = nodes
             log("订阅 HTTP \(status)，解析出 \(nodes.count) 个节点")

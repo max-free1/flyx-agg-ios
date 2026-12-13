@@ -37,12 +37,11 @@ final class PanelAPI {
     }
 
     static func login(base: URL, username: String, password: String) async throws -> String {
-        var req = URLRequest(url: base.appendingPathComponent("/api/v1/user/login"))
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try JSONSerialization.data(withJSONObject: ["username": username, "password": password])
-        let (data, response) = try await URLSession.shared.data(for: req)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let bodyData = try JSONSerialization.data(withJSONObject: ["username": username, "password": password])
+        let loginURL = base.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/v1/user/login"
+        let result = try await RawHTTP.request(loginURL, method: "POST", headers: ["Content-Type": "application/json"], body: bodyData)
+        let data = result.body
+        let status = result.status
         let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         if let envelope = obj, let payload = envelope["data"] as? [String: Any],
            let token = payload["token"] as? String, !token.isEmpty {
@@ -54,13 +53,13 @@ final class PanelAPI {
     }
 
     func fetchGroups() async throws -> [Group] {
-        var req = URLRequest(url: baseURL.appendingPathComponent("/api/v1/user/aggregate"))
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue(token, forHTTPHeaderField: "Authorization")
-        req.httpBody = Data("{}".utf8)
-        let (data, response) = try await URLSession.shared.data(for: req)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let aggURL = baseURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/v1/user/aggregate"
+        let result = try await RawHTTP.request(aggURL, method: "POST", headers: [
+            "Content-Type": "application/json",
+            "Authorization": token,
+        ], body: Data("{}".utf8))
+        let data = result.body
+        let status = result.status
         let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         guard let envelope = obj, (envelope["code"] as? Int) == 0 else {
             let body = String(data: data.prefix(200), encoding: .utf8) ?? ""
