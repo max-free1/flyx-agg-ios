@@ -38,7 +38,7 @@ struct ContentView: View {
                                 Text(group.name).tag(index)
                             }
                         }
-                        .onChange(of: selectedGroup) { _, _ in apply(groups[selectedGroup]) }
+                        .onChange(of: selectedGroup) { _ in apply(groups[selectedGroup]) }
                     }
                 }
 
