@@ -34,9 +34,11 @@ enum SubscriptionParser {
         if let text = String(data: data, encoding: .utf8) {
             if let nodes = parseJSON(text), !nodes.isEmpty { return nodes }
             if let nodes = parseClash(text), !nodes.isEmpty { return nodes }
-            if let nodes = parseURIList(text), !nodes.isEmpty { return nodes }
-            if let decoded = decodeBase64(text), let nodes = parseURIList(decoded), !nodes.isEmpty {
-                return nodes
+            let direct = parseURIList(text)
+            if !direct.isEmpty { return direct }
+            if let decoded = decodeBase64(text) {
+                let nodes = parseURIList(decoded)
+                if !nodes.isEmpty { return nodes }
             }
         }
         if let decoded = decodeBase64(String(data: data, encoding: .utf8) ?? "") {
