@@ -9,7 +9,10 @@ final class ProxyCore {
     var isRunning: Bool { service != nil }
 
     func start(singboxConfig: String) throws {
-        let service = try LibboxNewService(singboxConfig, bridge)
+        var createError: NSError?
+        guard let service = LibboxNewService(singboxConfig, bridge, &createError) else {
+            throw createError ?? NSError(domain: "flyx.core", code: 1, userInfo: [NSLocalizedDescriptionKey: "内核创建失败"])
+        }
         try service.start()
         self.service = service
     }
