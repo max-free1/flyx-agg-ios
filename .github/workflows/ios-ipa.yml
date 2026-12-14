@@ -20,6 +20,14 @@ jobs:
           cd sing-box
           go get -tool golang.org/x/mobile/cmd/gobind@latest || go get golang.org/x/mobile/cmd/gobind@latest
           go mod tidy
+          python3 - <<'PY'
+import re
+p='experimental/cachefile/cache.go'
+s=open(p).read()
+s=re.sub(r'err = filemanager\.Chown\(c\.ctx, c\.path\)\s*\n\s*if err != nil \{\s*\n\s*db\.Close\(\)\s*\n\s*return E\.Cause\(err, "platform chown"\)\s*\n\s*\}', '_ = filemanager.Chown(c.ctx, c.path)', s)
+open(p,'w').write(s)
+print('patched chown:', 'platform chown' not in s)
+PY
           gomobile init
           gomobile bind -target=ios -tags "with_quic with_utls with_wireguard with_clash_api" -o "$GITHUB_WORKSPACE/Libbox.xcframework" ./experimental/libbox
       - name: Install xcodegen
