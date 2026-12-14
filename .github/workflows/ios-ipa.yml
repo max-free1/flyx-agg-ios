@@ -38,15 +38,7 @@ jobs:
           mkdir -p Payload
           cp -R build/FlyxAgg.app Payload/
           zip -qry FlyxAgg-unsigned.ipa Payload
-      - name: Package lite ipa (no extension)
-        run: |
-          mkdir -p lite/Payload
-          cp -R build/FlyxAgg.app lite/Payload/
-          rm -rf lite/Payload/FlyxAgg.app/PlugIns
-          cd lite && zip -qry ../FlyxAgg-lite.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: FlyxAgg-unsigned-ipa
-          path: |
-            FlyxAgg-unsigned.ipa
-            FlyxAgg-lite.ipa
+          path: FlyxAgg-unsigned.ipa
