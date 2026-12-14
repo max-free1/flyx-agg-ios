@@ -52,10 +52,7 @@ final class ProxyCore {
             "outbounds": outbounds,
             "route": ["final": outbounds[0]["tag"] as? String ?? "direct"],
             "experimental": [
-                "cache_file": [
-                    "enabled": false,
-                    "path": FileManager.default.temporaryDirectory.appendingPathComponent("flyx-cache.db").path,
-                ],
+                "cache_file": ["enabled": false],
             ],
         ]
         let data = (try? JSONSerialization.data(withJSONObject: config)) ?? Data("{}".utf8)
