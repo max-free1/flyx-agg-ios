@@ -21,7 +21,7 @@ jobs:
           go get -tool golang.org/x/mobile/cmd/gobind@latest || go get golang.org/x/mobile/cmd/gobind@latest
           go mod tidy
           gomobile init
-          gomobile bind -target=ios -o "$GITHUB_WORKSPACE/Libbox.xcframework" ./experimental/libbox
+          gomobile bind -target=ios -tags "with_quic with_utls with_wireguard with_clash_api" -o "$GITHUB_WORKSPACE/Libbox.xcframework" ./experimental/libbox
       - name: Install xcodegen
         run: brew install xcodegen
       - name: Generate project
