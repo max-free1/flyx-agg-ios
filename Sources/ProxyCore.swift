@@ -52,11 +52,21 @@ final class ProxyCore {
             "outbounds": outbounds,
             "route": ["final": outbounds[0]["tag"] as? String ?? "direct"],
             "experimental": [
-                "cache_file": ["enabled": false],
+                "cache_file": [
+                    "enabled": false,
+                    "path": cachePath(),
+                ],
             ],
         ]
         let data = (try? JSONSerialization.data(withJSONObject: config)) ?? Data("{}".utf8)
         return String(data: data, encoding: .utf8) ?? "{}"
+    }
+
+    /// 沙盒里可写的缓存路径（缓存实际关闭，但部分版本仍会打开文件）。
+    static func cachePath() -> String {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return base.appendingPathComponent("flyx-cache.db").path
     }
 
     /// Clash 字段（name/type/server/port/uuid/password/cipher/tls/network/ws-opts…）转 outbound。
