@@ -1,4 +1,5 @@
 import SwiftUI
+import NetworkExtension
 
 struct ContentView: View {
     @AppStorage("panel.url") private var panelURL = ""
@@ -26,6 +27,7 @@ struct ContentView: View {
     @State private var selectedNode = ""
     @State private var routeMode = 0
     @State private var exitIP = ""
+    @State private var vpnStatus = "未连接"
 
     var body: some View {
         NavigationStack {
@@ -57,7 +59,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v3.1 · 全局/规则").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v3.2 · VPN").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -169,6 +171,11 @@ struct ContentView: View {
                 .buttonStyle(.bordered).disabled(!coreRunning || testing)
             }
 
+            HStack {
+                Text("VPN 状态").font(.caption2).foregroundStyle(.secondary)
+                Spacer()
+                Text(vpnStatus).font(.caption2).foregroundStyle(.cyan)
+            }
             Picker("代理模式", selection: $routeMode) {
                 Text("全局代理").tag(0)
                 Text("规则代理（国内直连）").tag(1)
@@ -185,7 +192,11 @@ struct ContentView: View {
             .disabled(selectedNode.isEmpty)
 
             Button {
-                Task { await VPNManager.stop() ; log("全局代理已关闭") }
+                Task {
+                    await VPNManager.stop()
+                    vpnStatus = "已断开"
+                    log("全局代理已关闭")
+                }
             } label: {
                 Label("关闭全局代理", systemImage: "xmark.circle")
                     .frame(maxWidth: .infinity)
@@ -332,9 +343,30 @@ struct ContentView: View {
         do {
             try await VPNManager.start(singboxConfig: config)
             log("已请求开启全局代理：\(node.name)")
-            Task { await checkExitIP() }
+            vpnStatus = "连接中…"
+            Task {
+                for _ in 0..<6 {
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    let status = await VPNManager.status()
+                    vpnStatus = statusText(status)
+                    if status == .connected { break }
+                }
+                await checkExitIP()
+            }
         } catch {
             log("全局代理失败：\(error.localizedDescription)")
+        }
+    }
+
+    private func statusText(_ status: NEVPNStatus) -> String {
+        switch status {
+        case .connected: return "已连接"
+        case .connecting: return "连接中…"
+        case .disconnecting: return "断开中…"
+        case .disconnected: return "已断开"
+        case .invalid: return "无配置"
+        case .reasserting: return "重新连接…"
+        @unknown default: return "未知"
         }
     }
 

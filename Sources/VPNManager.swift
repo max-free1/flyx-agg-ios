@@ -29,6 +29,11 @@ enum VPNManager {
         managers?.forEach { $0.connection.stopVPNTunnel() }
     }
 
+    static func status() async -> NEVPNStatus {
+        let managers = try? await NETunnelProviderManager.loadAllFromPreferences()
+        return managers?.first?.connection.status ?? .invalid
+    }
+
     static func isActive() async -> Bool {
         let managers = try? await NETunnelProviderManager.loadAllFromPreferences()
         return managers?.first?.connection.status == .connected
