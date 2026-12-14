@@ -7,15 +7,12 @@ enum VPNManager {
     static let tunnelBundleID = "com.flyx.agg.tunnel"
 
     static func start(singboxConfig: String) async throws {
-        let defaults = UserDefaults(suiteName: groupID)
-        defaults?.set(singboxConfig, forKey: "singboxConfig")
-        defaults?.synchronize()
-
         let managers = try await NETunnelProviderManager.loadAllFromPreferences()
         let manager = managers.first ?? NETunnelProviderManager()
         let proto = NETunnelProviderProtocol()
         proto.providerBundleIdentifier = tunnelBundleID
         proto.serverAddress = "flyx"
+        proto.providerConfiguration = ["singboxConfig": singboxConfig]
         manager.protocolConfiguration = proto
         manager.localizedDescription = "FlyxAgg"
         manager.isEnabled = true

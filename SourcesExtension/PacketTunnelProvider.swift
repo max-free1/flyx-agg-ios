@@ -9,8 +9,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var utun: Int32 = -1
 
     override func startTunnel(options: [String: NSObject]?) async throws {
-        let defaults = UserDefaults(suiteName: "group.com.flyx.agg")
-        guard let config = defaults?.string(forKey: "singboxConfig"), !config.isEmpty else {
+        let proto = protocolConfiguration as? NETunnelProviderProtocol
+        let config = (proto?.providerConfiguration?["singboxConfig"] as? String) ?? ""
+        guard !config.isEmpty else {
             throw NSError(domain: "flyx.tunnel", code: 1, userInfo: [NSLocalizedDescriptionKey: "没有下发配置"])
         }
         try await applySettings()
