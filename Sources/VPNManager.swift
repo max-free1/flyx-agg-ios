@@ -44,6 +44,21 @@ enum VPNManager {
         managers?.forEach { $0.connection.stopVPNTunnel() }
     }
 
+    /// 向扩展查询最近一次错误。
+    static func providerMessage() async -> String {
+        guard let managers = try? await NETunnelProviderManager.loadAllFromPreferences(),
+              let session = managers.first?.connection as? NETunnelProviderSession else { return "" }
+        return await withCheckedContinuation { continuation in
+            do {
+                try session.sendProviderMessage(Data("status".utf8)) { data in
+                    continuation.resume(returning: data.flatMap { String(data: $0, encoding: .utf8) } ?? "")
+                }
+            } catch {
+                continuation.resume(returning: "无法连接扩展：\(error.localizedDescription)")
+            }
+        }
+    }
+
     static func status() async -> NEVPNStatus {
         let managers = try? await NETunnelProviderManager.loadAllFromPreferences()
         return managers?.first?.connection.status ?? .invalid

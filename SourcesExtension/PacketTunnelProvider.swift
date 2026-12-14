@@ -7,6 +7,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var service: LibboxBoxService?
     private let bridge = FLXTunnelBridge()
     private var utun: Int32 = -1
+    private var lastError = ""
 
     override func startTunnel(options: [String: NSObject]?) async throws {
         let proto = protocolConfiguration as? NETunnelProviderProtocol
@@ -14,16 +15,27 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         guard !config.isEmpty else {
             throw NSError(domain: "flyx.tunnel", code: 1, userInfo: [NSLocalizedDescriptionKey: "没有下发配置"])
         }
-        try await applySettings()
         bridge.provider = self
+        try await applySettings()
         utun = openUtun()
         bridge.utunFD = utun
         var createError: NSError?
         guard let service = LibboxNewService(config, bridge, &createError) else {
             throw createError ?? NSError(domain: "flyx.tunnel", code: 2, userInfo: [NSLocalizedDescriptionKey: "内核创建失败"])
         }
-        try service.start()
-        self.service = service
+        do {
+            try service.start()
+            self.service = service
+            lastError = ""
+        } catch {
+            lastError = error.localizedDescription
+            throw error
+        }
+    }
+
+    override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)? = nil) {
+        let payload = lastError.isEmpty ? "ok" : lastError
+        completionHandler?(Data(payload.utf8))
     }
 
     override func stopTunnel(with reason: NEProviderStopReason) async {
