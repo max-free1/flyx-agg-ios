@@ -9,7 +9,18 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var utun: Int32 = -1
     private var lastError = ""
 
-    override func startTunnel(options: [String: NSObject]?) async throws {
+    override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
+        Task {
+            do {
+                try await setUpTunnel(options: options)
+                completionHandler(nil)
+            } catch {
+                completionHandler(error)
+            }
+        }
+    }
+
+    private func setUpTunnel(options: [String: NSObject]?) async throws {
         let proto = protocolConfiguration as? NETunnelProviderProtocol
         let config = (proto?.providerConfiguration?["singboxConfig"] as? String) ?? ""
         let mode = (proto?.providerConfiguration?["mode"] as? String) ?? "proxy"
@@ -53,7 +64,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         completionHandler?(Data(payload.utf8))
     }
 
-    override func stopTunnel(with reason: NEProviderStopReason) async {
+    override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
+        try? service?.close()
+        service = nil
+        if utun >= 0 { close(utun); utun = -1 }
+        completionHandler()
+    }
+
+    private func teardown() {
         try? service?.close()
         service = nil
         if utun >= 0 { close(utun); utun = -1 }
