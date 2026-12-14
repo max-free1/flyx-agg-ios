@@ -26,27 +26,16 @@ final class ProxyCore {
     static func buildConfig(nodes: [ProxyNode], port: Int) -> String {
         var outbounds: [[String: Any]] = []
         for node in nodes {
-            guard let raw = node.raw else { continue }
-            var item: [String: Any] = ["tag": node.name, "server": node.server, "server_port": node.port]
-            switch node.type.lowercased() {
-            case "vless": item["type"] = "vless"
-            case "vmess": item["type"] = "vmess"
-            case "trojan": item["type"] = "trojan"
-            case "ss", "shadowsocks": item["type"] = "shadowsocks"
-            case "hysteria2", "hy2": item["type"] = "hysteria2"
-            case "tuic": item["type"] = "tuic"
-            default: item["type"] = "shadowsocks"
-            }
-            if let userInfo = userInfo(from: raw), !userInfo.isEmpty {
-                item.merge(userInfo) { _, new in new }
-            }
+            guard let raw = node.raw, var item = outbound(from: raw) else { continue }
+            item["tag"] = "proxy"
             outbounds.append(item)
         }
         if outbounds.isEmpty {
             outbounds = [["type": "direct", "tag": "direct"]]
         }
+        outbounds.append(["type": "direct", "tag": "direct"])
         let config: [String: Any] = [
-            "log": ["level": "info"],
+            "log": ["level": "warn", "timestamp": true],
             "inbounds": [[
                 "type": "mixed",
                 "tag": "mixed-in",
@@ -54,35 +43,137 @@ final class ProxyCore {
                 "listen_port": port,
             ]],
             "outbounds": outbounds,
+            "route": ["final": outbounds[0]["tag"] as? String ?? "direct"],
         ]
-        let data = (try? JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted])) ?? Data("{}".utf8)
+        let data = (try? JSONSerialization.data(withJSONObject: config)) ?? Data("{}".utf8)
         return String(data: data, encoding: .utf8) ?? "{}"
     }
 
-    /// 从 vless/trojan/ss 链接里取出 uuid/密码等字段（够跑通常见协议）。
-    private static func userInfo(from raw: String) -> [String: Any]? {
+    /// 把一个订阅 URI 转成 sing-box outbound；字段不全就返回 nil。
+    static func outbound(from raw: String) -> [String: Any]? {
         guard let range = raw.range(of: "://") else { return nil }
         let scheme = String(raw[raw.startIndex..<range.lowerBound]).lowercased()
-        var rest = String(raw[range.upperBound...])
-        if let hash = rest.firstIndex(of: "#") { rest = String(rest[..<hash]) }
+        var body = String(raw[range.upperBound...])
+        if let hash = body.firstIndex(of: "#") { body = String(body[..<hash]) }
         var query: [String: String] = [:]
-        if let q = rest.firstIndex(of: "?") {
-            let qs = String(rest[rest.index(after: q)...])
-            rest = String(rest[..<q])
-            for pair in qs.split(separator: "&") {
+        if let q = body.firstIndex(of: "?") {
+            for pair in body[body.index(after: q)...].split(separator: "&") {
                 let kv = pair.split(separator: "=", maxSplits: 1)
-                if kv.count == 2 { query[String(kv[0])] = String(kv[1]).removingPercentEncoding ?? String(kv[1]) }
+                if kv.count == 2 {
+                    let key = String(kv[0])
+                    query[key] = String(kv[1]).removingPercentEncoding ?? String(kv[1])
+                }
+            }
+            body = String(body[..<q])
+        }
+        var userInfo = ""
+        var hostPort = body
+        if let at = body.lastIndex(of: "@") {
+            userInfo = String(body[..<at])
+            hostPort = String(body[body.index(after: at)...])
+        }
+        let parts = hostPort.split(separator: ":")
+        guard parts.count >= 2, let port = Int(parts.last ?? "") else { return nil }
+        let host = parts.dropLast().joined(separator: ":")
+
+        func transport() -> [String: Any]? {
+            let type = query["type"] ?? "tcp"
+            switch type {
+            case "ws":
+                var ws: [String: Any] = ["type": "ws", "path": query["path"] ?? "/"]
+                if let h = query["host"] { ws["headers"] = ["Host": h] }
+                return ws
+            case "grpc":
+                return ["type": "grpc", "service_name": query["serviceName"] ?? ""]
+            case "httpupgrade":
+                var hu: [String: Any] = ["type": "httpupgrade", "path": query["path"] ?? "/"]
+                if let h = query["host"] { hu["host"] = h }
+                return hu
+            default:
+                return nil
             }
         }
-        if scheme == "vless" || scheme == "trojan" {
-            guard let at = rest.lastIndex(of: "@") else { return nil }
-            let user = String(rest[..<at])
-            var info: [String: Any] = [:]
-            if scheme == "vless" { info["uuid"] = user } else { info["password"] = user }
-            if let sni = query["sni"] { info["tls"] = ["enabled": true, "server_name": sni] }
-            if let type = query["type"], type != "tcp" { info["transport"] = ["type": type] }
-            return info
+
+        func tls(serverName: String?) -> [String: Any]? {
+            let security = query["security"] ?? ""
+            guard security == "tls" || security == "reality" || query["sni"] != nil else { return nil }
+            var tls: [String: Any] = ["enabled": true]
+            if let sni = query["sni"] ?? serverName { tls["server_name"] = sni }
+            if let fp = query["fp"] { tls["utls"] = ["enabled": true, "fingerprint": fp] }
+            if query["allowInsecure"] == "1" || query["insecure"] == "1" { tls["insecure"] = true }
+            if security == "reality" {
+                var reality: [String: Any] = [:]
+                if let pbk = query["pbk"] { reality["public_key"] = pbk }
+                if let sid = query["sid"] { reality["short_id"] = sid }
+                tls["reality"] = reality
+                if tls["utls"] == nil { tls["utls"] = ["enabled": true, "fingerprint": "chrome"] }
+            }
+            return tls
         }
-        return nil
+
+        switch scheme {
+        case "vless":
+            guard !userInfo.isEmpty else { return nil }
+            var item: [String: Any] = ["type": "vless", "server": host, "server_port": port, "uuid": userInfo]
+            if let flow = query["flow"], !flow.isEmpty { item["flow"] = flow }
+            if let t = tls(serverName: query["sni"]) { item["tls"] = t }
+            if let tr = transport() { item["transport"] = tr }
+            return item
+        case "vmess":
+            guard let data = Data(base64Encoded: userInfo, options: .ignoreUnknownCharacters),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let server = obj["add"] as? String,
+                  let port = Int((obj["port"] as? String) ?? "") else { return nil }
+            var item: [String: Any] = ["type": "vmess", "server": server, "server_port": port,
+                                       "uuid": (obj["id"] as? String) ?? "",
+                                       "security": (obj["scy"] as? String) ?? "auto",
+                                       "alter_id": Int((obj["aid"] as? String) ?? "0") ?? 0]
+            if let net = obj["net"] as? String, net == "ws" {
+                item["transport"] = ["type": "ws", "path": (obj["path"] as? String) ?? "/",
+                                     "headers": ["Host": (obj["host"] as? String) ?? ""]]
+            }
+            if (obj["tls"] as? String) == "tls" {
+                item["tls"] = ["enabled": true, "server_name": (obj["sni"] as? String) ?? ""]
+            }
+            return item
+        case "trojan":
+            guard !userInfo.isEmpty else { return nil }
+            var item: [String: Any] = ["type": "trojan", "server": host, "server_port": port, "password": userInfo]
+            item["tls"] = tls(serverName: query["sni"]) ?? ["enabled": true]
+            if let tr = transport() { item["transport"] = tr }
+            return item
+        case "ss", "shadowsocks":
+            var method = ""
+            var password = ""
+            if userInfo.contains(":") {
+                let kv = userInfo.split(separator: ":", maxSplits: 1)
+                method = String(kv[0])
+                password = kv.count > 1 ? String(kv[1]) : ""
+            } else if let data = Data(base64Encoded: userInfo, options: .ignoreUnknownCharacters),
+                      let decoded = String(data: data, encoding: .utf8), decoded.contains(":") {
+                let kv = decoded.split(separator: ":", maxSplits: 1)
+                method = String(kv[0])
+                password = kv.count > 1 ? String(kv[1]) : ""
+            }
+            guard !method.isEmpty, !password.isEmpty else { return nil }
+            return ["type": "shadowsocks", "server": host, "server_port": port,
+                    "method": method, "password": password]
+        case "hysteria2", "hy2":
+            var item: [String: Any] = ["type": "hysteria2", "server": host, "server_port": port]
+            item["password"] = userInfo
+            var tls: [String: Any] = ["enabled": true]
+            if let sni = query["sni"] { tls["server_name"] = sni }
+            if query["insecure"] == "1" { tls["insecure"] = true }
+            item["tls"] = tls
+            return item
+        case "tuic":
+            let kv = userInfo.split(separator: ":", maxSplits: 1)
+            guard kv.count == 2 else { return nil }
+            return ["type": "tuic", "server": host, "server_port": port,
+                    "uuid": String(kv[0]), "password": String(kv[1]),
+                    "tls": ["enabled": true]]
+        default:
+            return nil
+        }
     }
-}
+
