@@ -41,6 +41,15 @@ final class ProxyCore {
             outbounds = [["type": "direct", "tag": "direct"]]
         }
         outbounds.append(["type": "direct", "tag": "direct"])
+        let finalTag = outbounds[0]["tag"] as? String ?? "direct"
+        var route: [String: Any] = ["final": finalTag]
+        if ruleMode {
+            let rules: [[String: Any]] = [
+                ["ip_is_private": true, "outbound": "direct"],
+                ["domain_suffix": [".cn"], "outbound": "direct"],
+            ]
+            route["rules"] = rules
+        }
         let config: [String: Any] = [
             "log": ["level": "warn", "timestamp": true],
             "inbounds": global ? [[
@@ -59,13 +68,7 @@ final class ProxyCore {
                 "listen_port": port,
             ]],
             "outbounds": outbounds,
-            "route": ruleMode ? [
-                "rules": [
-                    ["ip_is_private": true, "outbound": "direct"],
-                    ["domain_suffix": [".cn"], "outbound": "direct"],
-                ],
-                "final": outbounds[0]["tag"] as? String ?? "direct",
-            ] : ["final": outbounds[0]["tag"] as? String ?? "direct"],
+            "route": route,
             "experimental": [
                 "cache_file": [
                     "enabled": false,
