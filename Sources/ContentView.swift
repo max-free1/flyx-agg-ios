@@ -55,7 +55,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v2.0 · 全部协议").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v3.0 · 全局代理").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -163,6 +163,23 @@ struct ContentView: View {
                 }
                 .buttonStyle(.bordered).disabled(!coreRunning || testing)
             }
+
+            Button {
+                Task { await startGlobal() }
+            } label: {
+                Label("开启全局代理（全部 App 走节点）", systemImage: "network")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(selectedNode.isEmpty)
+
+            Button {
+                Task { await VPNManager.stop() ; log("全局代理已关闭") }
+            } label: {
+                Label("关闭全局代理", systemImage: "xmark.circle")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
 
             Text("内核代理开启后，本地 SOCKS/HTTP 在 127.0.0.1:7890；SOCKS5 聚合在 127.0.0.1:\(port)。")
                 .font(.caption2).foregroundStyle(.secondary)
@@ -292,6 +309,20 @@ struct ContentView: View {
             log("已连接 \(node.name)，本地 SOCKS/HTTP 127.0.0.1:7890")
         } catch {
             log("连接失败：\(error.localizedDescription)")
+        }
+    }
+
+    private func startGlobal() async {
+        guard let node = subNodes.first(where: { $0.name == selectedNode }) else {
+            log("请先选择节点")
+            return
+        }
+        let config = ProxyCore.buildConfig(nodes: [node], port: 7890, global: true)
+        do {
+            try await VPNManager.start(singboxConfig: config)
+            log("已请求开启全局代理：\(node.name)")
+        } catch {
+            log("全局代理失败：\(error.localizedDescription)")
         }
     }
 

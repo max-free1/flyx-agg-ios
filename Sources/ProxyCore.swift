@@ -23,7 +23,7 @@ final class ProxyCore {
     }
 
     /// 把解析出来的节点拼成 sing-box 配置；本地开 mixed(SOCKS+HTTP) 入站。
-    static func buildConfig(nodes: [ProxyNode], port: Int) -> String {
+    static func buildConfig(nodes: [ProxyNode], port: Int, global: Bool = false) -> String {
         var outbounds: [[String: Any]] = []
         for node in nodes {
             var item: [String: Any]?
@@ -43,7 +43,16 @@ final class ProxyCore {
         outbounds.append(["type": "direct", "tag": "direct"])
         let config: [String: Any] = [
             "log": ["level": "warn", "timestamp": true],
-            "inbounds": [[
+            "inbounds": global ? [[
+                "type": "tun",
+                "tag": "tun-in",
+                "address": ["172.19.0.1/30"],
+                "mtu": 9000,
+                "auto_route": false,
+                "strict_route": false,
+                "stack": "gvisor",
+                "sniff": true,
+            ]] : [[
                 "type": "mixed",
                 "tag": "mixed-in",
                 "listen": "127.0.0.1",

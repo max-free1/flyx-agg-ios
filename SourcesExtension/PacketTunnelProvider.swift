@@ -1,0 +1,45 @@
+import Foundation
+import NetworkExtension
+import Libbox
+
+/// 全局代理：Packet Tunnel 接管全部流量，交给 sing-box 的 TUN 入站。
+final class PacketTunnelProvider: NEPacketTunnelProvider {
+    private var service: LibboxBoxService?
+    private let bridge = FLXTunnelBridge()
+    private var utun: Int32 = -1
+
+    override func startTunnel(options: [String: NSObject]?) async throws {
+        let defaults = UserDefaults(suiteName: "group.com.flyx.agg")
+        guard let config = defaults?.string(forKey: "singboxConfig"), !config.isEmpty else {
+            throw NSError(domain: "flyx.tunnel", code: 1, userInfo: [NSLocalizedDescriptionKey: "没有下发配置"])
+        }
+        try await applySettings()
+        utun = openUtun()
+        guard utun >= 0 else {
+            throw NSError(domain: "flyx.tunnel", code: 3, userInfo: [NSLocalizedDescriptionKey: "utun 打开失败"])
+        }
+        bridge.utunFD = utun
+        var createError: NSError?
+        guard let service = LibboxNewService(config, bridge, &createError) else {
+            throw createError ?? NSError(domain: "flyx.tunnel", code: 2, userInfo: [NSLocalizedDescriptionKey: "内核创建失败"])
+        }
+        try service.start()
+        self.service = service
+    }
+
+    override func stopTunnel(with reason: NEProviderStopReason) async {
+        try? service?.close()
+        service = nil
+        if utun >= 0 { close(utun); utun = -1 }
+    }
+
+    private func applySettings() async throws {
+        let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "172.19.0.1")
+        let ipv4 = NEIPv4Settings(addresses: ["172.19.0.1"], subnetMasks: ["255.255.255.252"])
+        ipv4.includedRoutes = [NEIPv4Route.default()]
+        settings.ipv4Settings = ipv4
+        settings.dnsSettings = NEDNSSettings(servers: ["1.1.1.1", "8.8.8.8"])
+        settings.mtu = 9000
+        try await setTunnelNetworkSettings(settings)
+    }
+}

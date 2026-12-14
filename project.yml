@@ -12,6 +12,29 @@ targets:
     dependencies:
       - framework: Libbox.xcframework
         embed: true
+      - target: FlyxAggTunnel
+        embed: true
+  FlyxAggTunnel:
+    type: app-extension
+    platform: iOS
+    sources:
+      - SourcesExtension
+    info:
+      path: SourcesExtension/Info.plist
+      properties:
+        CFBundleDisplayName: FlyxAgg Tunnel
+    dependencies:
+      - framework: Libbox.xcframework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.flyx.agg.tunnel
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: NO
+        SWIFT_OBJC_BRIDGING_HEADER: SourcesExtension/Bridging.h
+        CODE_SIGN_ENTITLEMENTS: SourcesExtension/Extension.entitlements
+        OTHER_LDFLAGS:
+          - "-force_load"
+          - "$(SRCROOT)/Libbox.xcframework/ios-arm64/Libbox.framework/Libbox"
     info:
       path: Sources/Info.plist
       properties:
@@ -22,7 +45,7 @@ targets:
           - fetch
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        CFBundleShortVersionString: "2.0"
+        CFBundleShortVersionString: "3.0"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.flyx.agg
@@ -30,6 +53,7 @@ targets:
         CODE_SIGNING_ALLOWED: NO
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Bridging.h
+        CODE_SIGN_ENTITLEMENTS: Sources/App.entitlements
         OTHER_LDFLAGS:
           - "-force_load"
           - "$(SRCROOT)/Libbox.xcframework/ios-arm64/Libbox.framework/Libbox"
