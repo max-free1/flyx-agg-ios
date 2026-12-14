@@ -18,6 +18,7 @@ struct ContentView: View {
     @State private var autoStarted = false
     @State private var core = ProxyCore()
     @State private var coreRunning = false
+    @State private var selectedNodeName: String?
     @State private var selectedGroup = 0
     @State private var busy = false
     @State private var running = false
@@ -189,6 +190,9 @@ struct ContentView: View {
                             Image(systemName: "pencil")
                         }
                         .buttonStyle(.borderless)
+                        }
+                        .buttonStyle(.plain)
+                        .listRowBackground(selectedNodeName == node.name ? Color.cyan.opacity(0.12) : Color.clear)
                     }
                 }
             }

@@ -79,17 +79,48 @@ enum SubscriptionParser {
     static func parseClash(_ text: String) -> [ProxyNode]? {
         guard text.contains("proxies:") else { return nil }
         var nodes: [ProxyNode] = []
-        for line in text.split(separator: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard trimmed.hasPrefix("- name:") || trimmed.hasPrefix("- {name:") else { continue }
-            let name = value(in: trimmed, key: "name")
-            let type = value(in: trimmed, key: "type")
-            let server = value(in: trimmed, key: "server")
-            let portText = value(in: trimmed, key: "port")
-            guard !name.isEmpty, !server.isEmpty, let port = Int(portText) else { continue }
-            nodes.append(ProxyNode(name: name, type: type.isEmpty ? "unknown" : type, server: server, port: port, raw: nil))
+        var current: [String: String]?
+        var inProxies = false
+
+        for rawLine in text.split(separator: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("proxies:") {
+                inProxies = true
+                continue
+            }
+            guard inProxies else { continue }
+            if !line.isEmpty && !rawLine.hasPrefix(" ") && !rawLine.hasPrefix("-") && !line.hasPrefix("-") {
+                inProxies = false
+                continue
+            }
+            if line.hasPrefix("-") {
+                if let item = current.flatMap(makeNode) { nodes.append(item) }
+                current = [:]
+                if let kv = keyValue(String(line.dropFirst())) {
+                    current?[kv.0] = kv.1
+                }
+            } else if let kv = keyValue(line) {
+                current?[kv.0] = kv.1
+            }
         }
-        return nodes
+        if let item = current.flatMap(makeNode) { nodes.append(item) }
+        return nodes.isEmpty ? nil : nodes
+    }
+
+    private static func keyValue(_ text: String) -> (String, String)? {
+        guard let colon = text.firstIndex(of: ":") else { return nil }
+        let key = String(text[..<colon]).trimmingCharacters(in: .whitespaces)
+        var value = String(text[text.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
+        value = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+        value = value.replacingOccurrences(of: " #", with: "#")
+        guard !key.isEmpty, !value.isEmpty else { return nil }
+        return (key.lowercased(), value)
+    }
+
+    private static func makeNode(_ map: [String: String]) -> ProxyNode? {
+        guard let name = map["name"], let server = map["server"],
+              let portText = map["port"], let port = Int(portText), port > 0 else { return nil }
+        return ProxyNode(name: name, type: map["type"] ?? "unknown", server: server, port: port, raw: nil)
     }
 
     private static func value(in line: String, key: String) -> String {
