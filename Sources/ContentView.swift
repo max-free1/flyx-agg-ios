@@ -22,11 +22,14 @@ struct ContentView: View {
     @State private var subURL = ""
     @State private var subNodes: [ProxyNode] = []
     @State private var importing = false
+    @State private var savedSubs: [SavedSub] = SavedSub.load()
+    @State private var newSubName = ""
+    @State private var showAddSub = false
     @State private var core = ProxyCore()
     @State private var coreRunning = false
     @State private var selectedNode = ""
     @State private var routeMode = 0
-    @State private var vpnMode = 0
+    @State private var vpnMode = 1
     @State private var exitIP = ""
     @State private var vpnStatus = "未连接"
 
@@ -102,6 +105,41 @@ struct ContentView: View {
 
     private var subscriptionCard: some View {
         card(title: "订阅与节点", icon: "link") {
+            HStack {
+                Text("已保存订阅").font(.caption2).foregroundStyle(.secondary)
+                Spacer()
+                Button("＋ 保存当前") {
+                    guard !subURL.isEmpty else { return }
+                    let name = newSubName.isEmpty ? "订阅 \(savedSubs.count + 1)" : newSubName
+                    savedSubs.append(SavedSub(name: name, url: subURL))
+                    SavedSub.save(savedSubs)
+                    newSubName = ""
+                    log("已保存订阅：\(name)")
+                }
+                .font(.caption2)
+            }
+            ForEach(savedSubs, id: \.id) { sub in
+                HStack {
+                    Button {
+                        subURL = sub.url
+                        Task { await importSubscription() }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(sub.name).font(.footnote)
+                            Text(sub.url).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    Spacer()
+                    Button {
+                        savedSubs.removeAll { $0.id == sub.id }
+                        SavedSub.save(savedSubs)
+                    } label: { Image(systemName: "trash") }
+                    .buttonStyle(.borderless)
+                }
+            }
+            TextField("订阅名称", text: $newSubName)
+                .textInputAutocapitalization(.never)
+                .font(.caption)
             field("订阅地址", text: $subURL, placeholder: "任意机场 / Clash / sing-box")
             Button { Task { await importSubscription() } } label: {
                 Label(importing ? "解析中…" : "导入订阅", systemImage: "square.and.arrow.down")
@@ -517,4 +555,23 @@ struct ContentView: View {
     }
 
     private func log(_ line: String) { logs.append(line) }
+}
+
+
+struct SavedSub: Codable, Identifiable {
+    var id = UUID()
+    var name: String
+    var url: String
+
+    static func load() -> [SavedSub] {
+        guard let data = UserDefaults.standard.data(forKey: "savedSubs"),
+              let list = try? JSONDecoder().decode([SavedSub].self, from: data) else { return [] }
+        return list
+    }
+
+    static func save(_ list: [SavedSub]) {
+        if let data = try? JSONEncoder().encode(list) {
+            UserDefaults.standard.set(data, forKey: "savedSubs")
+        }
+    }
 }
