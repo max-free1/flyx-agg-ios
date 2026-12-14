@@ -59,7 +59,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v3.5 · 全局/开关").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v3.6 · 全局/开关").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -185,6 +185,10 @@ struct ContentView: View {
                 Spacer()
                 Text(vpnStatus).font(.caption2).foregroundStyle(.cyan)
             }
+            if !VPNManager.hasTunnel {
+                Text("当前是 lite 版：没有 VPN 扩展，只能用本地代理（127.0.0.1:7890）")
+                    .font(.caption2).foregroundStyle(.orange)
+            }
             Picker("代理模式", selection: $routeMode) {
                 Text("全局代理").tag(0)
                 Text("规则代理（国内直连）").tag(1)
@@ -198,7 +202,20 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(selectedNode.isEmpty)
+            .disabled(selectedNode.isEmpty || !VPNManager.hasTunnel)
+
+            Button {
+                Task {
+                    await VPNManager.reset()
+                    vpnStatus = "已重置"
+                    log("VPN 配置已清除")
+                }
+            } label: {
+                Label("重置 VPN 配置", systemImage: "arrow.counterclockwise")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!VPNManager.hasTunnel)
 
             Button {
                 Task {

@@ -6,7 +6,25 @@ enum VPNManager {
     static let groupID = "group.com.flyx.agg"
     static let tunnelBundleID = "com.flyx.agg.tunnel"
 
+    /// lite 版（无扩展）不能建 VPN。
+    static var hasTunnel: Bool {
+        guard let plugins = Bundle.main.builtInPlugInsURL else { return false }
+        return FileManager.default.fileExists(atPath: plugins.appendingPathComponent("FlyxAggTunnel.appex").path)
+    }
+
+    static func reset() async {
+        let managers = try? await NETunnelProviderManager.loadAllFromPreferences()
+        for manager in managers ?? [] {
+            try? await manager.removeFromPreferences()
+        }
+    }
+
     static func start(singboxConfig: String) async throws {
+        guard hasTunnel else {
+            throw NSError(domain: "flyx.vpn", code: 10, userInfo: [NSLocalizedDescriptionKey: "当前是 lite 版，没有 VPN 扩展，请安装 vpn 版"])
+        }
+        // 清掉旧配置，避免 iOS 提示「需要更新」。
+        await reset()
         let managers = try await NETunnelProviderManager.loadAllFromPreferences()
         let manager = managers.first ?? NETunnelProviderManager()
         let proto = NETunnelProviderProtocol()
