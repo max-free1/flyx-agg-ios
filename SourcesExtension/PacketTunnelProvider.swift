@@ -15,10 +15,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             throw NSError(domain: "flyx.tunnel", code: 1, userInfo: [NSLocalizedDescriptionKey: "没有下发配置"])
         }
         try await applySettings()
+        bridge.provider = self
         utun = openUtun()
-        guard utun >= 0 else {
-            throw NSError(domain: "flyx.tunnel", code: 3, userInfo: [NSLocalizedDescriptionKey: "utun 打开失败"])
-        }
         bridge.utunFD = utun
         var createError: NSError?
         guard let service = LibboxNewService(config, bridge, &createError) else {

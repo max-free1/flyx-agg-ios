@@ -59,7 +59,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v3.2 · VPN").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v3.4 · 全局/开关").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -156,6 +156,15 @@ struct ContentView: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(subNodes.isEmpty || selectedNode.isEmpty)
+
+            Toggle(isOn: Binding(
+                get: { running },
+                set: { value in
+                    if value { startKernelLocal() } else { stopKernelLocal() }
+                }
+            )) {
+                Text("代理开关（本地 7890）").font(.footnote)
+            }
 
             HStack(spacing: 10) {
                 Button { toggle() } label: {
@@ -383,6 +392,29 @@ struct ContentView: View {
             }
         }
         log("出口 IP 检测失败（代理可能没生效）")
+    }
+
+    private func startKernelLocal() {
+        guard let node = subNodes.first(where: { $0.name == selectedNode }) else {
+            log("请先选择节点")
+            return
+        }
+        let config = ProxyCore.buildConfig(nodes: [node], port: 7890)
+        do {
+            try core.start(singboxConfig: config)
+            coreRunning = true
+            running = true
+            log("代理已开启：127.0.0.1:7890（\(node.name)）")
+        } catch {
+            log("启动失败：\(error.localizedDescription)")
+        }
+    }
+
+    private func stopKernelLocal() {
+        core.stop()
+        coreRunning = false
+        running = false
+        log("代理已关闭")
     }
 
     private func toggle() {

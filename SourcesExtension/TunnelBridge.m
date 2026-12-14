@@ -12,6 +12,17 @@
 - (id<LibboxNetworkInterfaceIterator>)getInterfaces:(NSError **)error { return nil; }
 - (BOOL)includeAllNetworks { return NO; }
 - (BOOL)openTun:(id<LibboxTunOptions>)options ret0_:(int32_t *)ret0_ error:(NSError **)error {
+    // 从系统给扩展的 packetFlow 里取出 utun fd（这是 NE 真正在用的接口）。
+    if (self.provider) {
+        id flow = [self.provider valueForKey:@"packetFlow"];
+        if (flow) {
+            NSNumber *fdNumber = [flow valueForKeyPath:@"socket.fileDescriptor"];
+            if (fdNumber && fdNumber.intValue >= 0) {
+                if (ret0_) { *ret0_ = fdNumber.intValue; }
+                return YES;
+            }
+        }
+    }
     if (self.utunFD < 0) {
         if (error) { *error = [NSError errorWithDomain:@"flyx.tunnel" code:4 userInfo:@{NSLocalizedDescriptionKey: @"utun 打开失败"}]; }
         return NO;
