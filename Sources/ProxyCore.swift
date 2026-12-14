@@ -26,9 +26,16 @@ final class ProxyCore {
     static func buildConfig(nodes: [ProxyNode], port: Int) -> String {
         var outbounds: [[String: Any]] = []
         for node in nodes {
-            guard let raw = node.raw, var item = outbound(from: raw) else { continue }
-            item["tag"] = "proxy"
-            outbounds.append(item)
+            var item: [String: Any]?
+            if let raw = node.raw {
+                item = outbound(from: raw)
+            }
+            if item == nil, let fields = node.fields {
+                item = outbound(fromClash: fields)
+            }
+            guard var built = item else { continue }
+            built["tag"] = "proxy"
+            outbounds.append(built)
         }
         if outbounds.isEmpty {
             outbounds = [["type": "direct", "tag": "direct"]]
@@ -51,6 +58,46 @@ final class ProxyCore {
         ]
         let data = (try? JSONSerialization.data(withJSONObject: config)) ?? Data("{}".utf8)
         return String(data: data, encoding: .utf8) ?? "{}"
+    }
+
+    /// Clash 字段（name/type/server/port/uuid/password/cipher/tls/network/ws-opts…）转 outbound。
+    static func outbound(fromClash fields: [String: String]) -> [String: Any]? {
+        guard let server = fields["server"], let portText = fields["port"], let port = Int(portText) else { return nil }
+        let type = (fields["type"] ?? "").lowercased()
+        var item: [String: Any] = ["server": server, "server_port": port]
+        switch type {
+        case "vless":
+            item["type"] = "vless"
+            item["uuid"] = fields["uuid"] ?? ""
+        case "vmess":
+            item["type"] = "vmess"
+            item["uuid"] = fields["uuid"] ?? ""
+            item["security"] = fields["cipher"] ?? "auto"
+            item["alter_id"] = Int(fields["alterId"] ?? "0") ?? 0
+        case "trojan":
+            item["type"] = "trojan"
+            item["password"] = fields["password"] ?? ""
+        case "ss", "shadowsocks":
+            item["type"] = "shadowsocks"
+            item["method"] = fields["cipher"] ?? ""
+            item["password"] = fields["password"] ?? ""
+        case "hysteria2", "hy2":
+            item["type"] = "hysteria2"
+            item["password"] = fields["password"] ?? ""
+        default:
+            return nil
+        }
+        if fields["tls"] == "true" || fields["tls"] == "1" || type == "trojan" || type == "hysteria2" {
+            var tls: [String: Any] = ["enabled": true]
+            if let sni = fields["servername"] ?? fields["sni"] { tls["server_name"] = sni }
+            item["tls"] = tls
+        }
+        if let network = fields["network"], network == "ws" {
+            var ws: [String: Any] = ["type": "ws", "path": fields["ws-path"] ?? fields["path"] ?? "/"]
+            if let host = fields["ws-host"] ?? fields["host"] { ws["headers"] = ["Host": host] }
+            item["transport"] = ws
+        }
+        return item
     }
 
     /// 把一个订阅 URI 转成 sing-box outbound；字段不全就返回 nil。

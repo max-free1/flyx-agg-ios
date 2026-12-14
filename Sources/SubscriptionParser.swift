@@ -8,6 +8,7 @@ struct ProxyNode: Identifiable, Decodable {
     let server: String
     let port: Int
     let raw: String?
+    var fields: [String: String]? = nil
 
     enum CodingKeys: String, CodingKey { case name, type, server, port, raw }
 
@@ -120,7 +121,7 @@ enum SubscriptionParser {
     private static func makeNode(_ map: [String: String]) -> ProxyNode? {
         guard let name = map["name"], let server = map["server"],
               let portText = map["port"], let port = Int(portText), port > 0 else { return nil }
-        return ProxyNode(name: name, type: map["type"] ?? "unknown", server: server, port: port, raw: nil)
+        return ProxyNode(name: name, type: map["type"] ?? "unknown", server: server, port: port, raw: nil, fields: map)
     }
 
     private static func value(in line: String, key: String) -> String {
