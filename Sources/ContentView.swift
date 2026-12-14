@@ -26,6 +26,7 @@ struct ContentView: View {
     @State private var coreRunning = false
     @State private var selectedNode = ""
     @State private var routeMode = 0
+    @State private var vpnMode = 0
     @State private var exitIP = ""
     @State private var vpnStatus = "未连接"
 
@@ -59,7 +60,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v3.7 · 全局/开关").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v3.8 · 兼容/全局").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -189,6 +190,12 @@ struct ContentView: View {
                 Text("当前是 lite 版：没有 VPN 扩展，只能用本地代理（127.0.0.1:7890）")
                     .font(.caption2).foregroundStyle(.orange)
             }
+            Picker("连接方式", selection: $vpnMode) {
+                Text("兼容代理（HTTP/HTTPS）").tag(0)
+                Text("全局 TUN").tag(1)
+            }
+            .pickerStyle(.segmented)
+
             Picker("代理模式", selection: $routeMode) {
                 Text("全局代理").tag(0)
                 Text("规则代理（国内直连）").tag(1)
@@ -365,9 +372,16 @@ struct ContentView: View {
             log("请先选择节点")
             return
         }
-        let config = ProxyCore.buildConfig(nodes: [node], port: 7890, global: true, ruleMode: routeMode == 1)
+        let compat = vpnMode == 0
+        let config = ProxyCore.buildConfig(
+            nodes: [node],
+            port: 7890,
+            global: !compat,
+            ruleMode: routeMode == 1,
+            compatPort: compat ? 7899 : nil
+        )
         do {
-            try await VPNManager.start(singboxConfig: config)
+            try await VPNManager.start(singboxConfig: config, mode: compat ? "proxy" : "tunnel")
             log("已请求开启全局代理：\(node.name)")
             vpnStatus = "连接中…"
             Task {

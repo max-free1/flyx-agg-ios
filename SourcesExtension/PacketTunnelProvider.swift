@@ -12,13 +12,28 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     override func startTunnel(options: [String: NSObject]?) async throws {
         let proto = protocolConfiguration as? NETunnelProviderProtocol
         let config = (proto?.providerConfiguration?["singboxConfig"] as? String) ?? ""
+        let mode = (proto?.providerConfiguration?["mode"] as? String) ?? "proxy"
         guard !config.isEmpty else {
             throw NSError(domain: "flyx.tunnel", code: 1, userInfo: [NSLocalizedDescriptionKey: "没有下发配置"])
         }
         bridge.provider = self
-        try await applySettings()
-        utun = openUtun()
-        bridge.utunFD = utun
+        if mode == "proxy" {
+            // 兼容模式：不接管路由，把系统 HTTP/HTTPS 代理指到扩展内的 mixed 入站。
+            let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
+            let proxy = NEProxySettings()
+            let server = NEProxyServer(address: "127.0.0.1", port: 7899)
+            proxy.httpServer = server
+            proxy.httpsServer = server
+            proxy.httpEnabled = true
+            proxy.httpsEnabled = true
+            proxy.matchDomains = [""]
+            settings.proxySettings = proxy
+            try await setTunnelNetworkSettings(settings)
+        } else {
+            try await applySettings()
+            utun = openUtun()
+            bridge.utunFD = utun
+        }
         var createError: NSError?
         guard let service = LibboxNewService(config, bridge, &createError) else {
             throw createError ?? NSError(domain: "flyx.tunnel", code: 2, userInfo: [NSLocalizedDescriptionKey: "内核创建失败"])
