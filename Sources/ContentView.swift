@@ -11,14 +11,6 @@ struct ContentView: View {
     @State private var password = ""
     @State private var groups: [PanelAPI.Group] = []
     @State private var myNodes: [PanelAPI.NodeItem] = []
-    @State private var directEndpoint: String?
-    @State private var editingNode: ProxyNode?
-    @State private var editHost = ""
-    @State private var editPort = ""
-    @State private var autoStarted = false
-    @State private var core = ProxyCore()
-    @State private var coreRunning = false
-    @State private var selectedNodeName: String?
     @State private var selectedGroup = 0
     @State private var busy = false
     @State private var running = false
@@ -29,6 +21,9 @@ struct ContentView: View {
     @State private var subURL = ""
     @State private var subNodes: [ProxyNode] = []
     @State private var importing = false
+    @State private var core = ProxyCore()
+    @State private var coreRunning = false
+    @State private var selectedNode = ""
 
     var body: some View {
         NavigationStack {
@@ -47,43 +42,8 @@ struct ContentView: View {
                 LinearGradient(colors: [Color(red: 0.05, green: 0.07, blue: 0.12), Color(red: 0.08, green: 0.12, blue: 0.2)],
                                startPoint: .top, endPoint: .bottom).ignoresSafeArea()
             )
-            .onAppear {
-                if !autoStarted, !entries.isEmpty || directEndpoint != nil {
-                    autoStarted = true
-                    toggle()
-                }
-            }
-            .sheet(item: $editingNode) { node in
-                NavigationStack {
-                    Form {
-                        TextField("服务器 IP / 域名", text: $editHost)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        TextField("端口", text: $editPort).keyboardType(.numberPad)
-                        Section {
-                            Button("保存并复制改写后的节点") {
-                                if let raw = node.raw {
-                                    let rewritten = rewrite(raw: raw, host: editHost, port: editPort)
-                                    UIPasteboard.general.string = rewritten
-                                    log("已复制改写节点：\(editHost):\(editPort)")
-                                }
-                                editingNode = nil
-                            }
-                        } footer: {
-                            Text("把订阅节点的地址改成你的入口 IP:端口，粘到任意客户端即可走你的转发。")
-                        }
-                    }
-                    .navigationTitle(node.name)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("关闭") { editingNode = nil }
-                        }
-                    }
-                }
-            }
             .navigationTitle("FlyxAgg")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(.dark, for: .navigationBar)
         }
         .preferredColorScheme(.dark)
     }
@@ -92,27 +52,22 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Image(systemName: "bolt.horizontal.circle.fill")
-                    .font(.system(size: 30))
-                    .foregroundStyle(.cyan)
+                    .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("融合宽带 · 内核版 v1.0").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 · 全部协议").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text(running ? "运行中" : "未启动")
+                Text(coreRunning ? "内核运行中" : "未连接")
                     .font(.caption.bold())
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(running ? Color.green.opacity(0.2) : Color.white.opacity(0.08))
-                    .foregroundStyle(running ? .green : .secondary)
+                    .background(coreRunning ? Color.green.opacity(0.2) : Color.white.opacity(0.08))
+                    .foregroundStyle(coreRunning ? .green : .secondary)
                     .clipShape(Capsule())
             }
-            if !speed.isEmpty {
-                Text(speed).font(.caption).foregroundStyle(.cyan)
-            }
+            if !speed.isEmpty { Text(speed).font(.caption).foregroundStyle(.cyan) }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(cardBackground)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).background(cardBackground)
     }
 
     private var accountCard: some View {
@@ -120,14 +75,11 @@ struct ContentView: View {
             field("面板地址", text: $panelURL, placeholder: "http://1.2.3.4:8090")
             field("用户名", text: $username, placeholder: "账号")
             secureField("密码", text: $password)
-            Button {
-                Task { await sync() }
-            } label: {
-                Label(busy ? "同步中…" : "登录并同步入口", systemImage: "arrow.triangle.2.circlepath")
+            Button { Task { await sync() } } label: {
+                Label(busy ? "同步中…" : "登录并同步", systemImage: "arrow.triangle.2.circlepath")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(busy)
+            .buttonStyle(.borderedProminent).disabled(busy)
 
             if !groups.isEmpty {
                 Picker("融合入口", selection: $selectedGroup) {
@@ -135,66 +87,45 @@ struct ContentView: View {
                         Text(group.name).tag(index)
                     }
                 }
-                .pickerStyle(.menu)
                 .onChange(of: selectedGroup) { _ in apply(groups[selectedGroup]) }
             }
         }
     }
 
     private var subscriptionCard: some View {
-        card(title: "订阅导入", icon: "link") {
-            field("订阅地址", text: $subURL, placeholder: "任意机场 / sing-box / Clash")
-            Button {
-                Task { await importSubscription() }
-            } label: {
+        card(title: "订阅与节点", icon: "link") {
+            field("订阅地址", text: $subURL, placeholder: "任意机场 / Clash / sing-box")
+            Button { Task { await importSubscription() } } label: {
                 Label(importing ? "解析中…" : "导入订阅", systemImage: "square.and.arrow.down")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
-            .disabled(importing || subURL.isEmpty)
+            .buttonStyle(.bordered).disabled(importing || subURL.isEmpty)
 
-            if !subNodes.isEmpty {
-                HStack {
-                    Text("共 \(subNodes.count) 个节点，按协议自动匹配内核")
+            if subNodes.isEmpty {
+                Text("还没有节点：登录同步面板订阅，或粘贴订阅地址导入")
+                    .font(.caption2).foregroundStyle(.secondary)
+            } else {
+                Text("共 \(subNodes.count) 个节点，按协议自动匹配内核")
+                    .font(.caption2).foregroundStyle(.secondary)
+                Picker("选择节点", selection: $selectedNode) {
+                    ForEach(subNodes) { node in
+                        Text("\(node.name) · \(node.type.uppercased())").tag(node.name)
+                    }
+                }
+                .pickerStyle(.menu)
+                if let node = subNodes.first(where: { $0.name == selectedNode }) {
+                    Text("\(node.server):\(node.port) → \(node.engine)")
                         .font(.caption2).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("导出改写列表") {
-                        let lines = subNodes.compactMap { node -> String? in
-                            guard let raw = node.raw else { return nil }
-                            return rewrite(raw: raw, host: node.server, port: String(node.port))
-                        }
-                        UIPasteboard.general.string = lines.joined(separator: "\n")
-                        log("已复制 \(lines.count) 个节点到剪贴板")
-                    }
-                    .font(.caption2)
                 }
-                ForEach(subNodes.prefix(20)) { node in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(node.name).font(.footnote)
-                            Text("\(node.server):\(node.port)").font(.caption2).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text(node.type.uppercased())
-                            .font(.system(size: 9, weight: .bold))
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color.cyan.opacity(0.18)).clipShape(Capsule())
-                        Text(node.engine)
-                            .font(.system(size: 9))
-                            .foregroundStyle(.secondary)
-                        Button {
-                            editingNode = node
-                            editHost = node.server
-                            editPort = String(node.port)
-                        } label: {
-                            Image(systemName: "pencil")
-                        }
-                        .buttonStyle(.borderless)
-                        }
-                        .buttonStyle(.plain)
-                        .listRowBackground(selectedNodeName == node.name ? Color.cyan.opacity(0.12) : Color.clear)
+                Button("导出改写列表") {
+                    let lines = subNodes.compactMap { node -> String? in
+                        guard let raw = node.raw else { return nil }
+                        return rewrite(raw: raw, host: node.server, port: String(node.port))
                     }
+                    UIPasteboard.general.string = lines.joined(separator: "\n")
+                    log("已复制 \(lines.count) 个节点")
                 }
+                .font(.caption2)
             }
         }
     }
@@ -210,26 +141,30 @@ struct ContentView: View {
 
     private var actionsCard: some View {
         card(title: "连接", icon: "play.circle") {
-            HStack(spacing: 10) {
-                Button {
-                    toggle()
-                } label: {
-                    Label(running ? "停止" : "启动 SOCKS5", systemImage: running ? "stop.fill" : "play.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(running ? .red : .cyan)
+            Button {
+                connectSelected()
+            } label: {
+                Label(coreRunning ? "重新连接选中节点" : "启动连接（选中节点）", systemImage: "bolt.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(subNodes.isEmpty || selectedNode.isEmpty)
 
-                Button {
-                    runTest()
-                } label: {
-                    Label(testing ? "测速中" : "测速", systemImage: "speedometer")
+            HStack(spacing: 10) {
+                Button { toggle() } label: {
+                    Label(running ? "停止 SOCKS5" : "启动 SOCKS5", systemImage: running ? "stop.fill" : "play.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
-                .disabled(!running || testing)
+
+                Button { runTest() } label: {
+                    Label(testing ? "测速中" : "测速", systemImage: "speedometer")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered).disabled(!coreRunning || testing)
             }
-            Text("启动后把客户端的 SOCKS5 指向 127.0.0.1:\(port)。")
+
+            Text("内核代理开启后，本地 SOCKS/HTTP 在 127.0.0.1:7890；SOCKS5 聚合在 127.0.0.1:\(port)。")
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }
@@ -256,24 +191,18 @@ struct ContentView: View {
 
     private func card<Content: View>(title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: icon)
-                .font(.subheadline.bold())
-                .foregroundStyle(.cyan)
+            Label(title, systemImage: icon).font(.subheadline.bold()).foregroundStyle(.cyan)
             content()
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(cardBackground)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).background(cardBackground)
     }
 
     private func field(_ label: String, text: Binding<String>, placeholder: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(.caption2).foregroundStyle(.secondary)
             TextField(placeholder, text: text)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .padding(10)
-                .background(Color.black.opacity(0.35))
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .padding(10).background(Color.black.opacity(0.35))
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
     }
@@ -282,8 +211,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(.caption2).foregroundStyle(.secondary)
             SecureField("密码", text: text)
-                .padding(10)
-                .background(Color.black.opacity(0.35))
+                .padding(10).background(Color.black.opacity(0.35))
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
     }
@@ -303,24 +231,20 @@ struct ContentView: View {
             let result = try await api.fetchGroups()
             groups = result.groups
             myNodes = result.nodes ?? []
+            if let first = result.groups.first { apply(first) }
+            log("同步成功：入口 \(result.groups.count) 个，转发节点 \(myNodes.count) 个")
+
             if let sub = result.subscriptions?.first {
                 let full = base.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + sub.path
                 let fetched = try await RawHTTP.request(full, headers: ["User-Agent": "ClashForAndroid/2.5.12", "Accept": "*/*"])
                 let parsed = SubscriptionParser.parse(data: fetched.body)
                 subNodes = parsed
+                if let first = parsed.first { selectedNode = first.name }
                 log("面板订阅 \(sub.name ?? "") HTTP \(fetched.status)，解析出 \(parsed.count) 个节点")
                 if parsed.isEmpty {
-                    let preview = String(data: fetched.body.prefix(160), encoding: .utf8) ?? ""
-                    log("订阅内容开头：\(preview)")
+                    let preview = String(data: fetched.body.prefix(200), encoding: .utf8) ?? ""
+                    log("内容开头：\(preview)")
                 }
-            }
-            if let first = result.groups.first {
-                apply(first)
-                log("同步成功：\(first.name)，节点 \(myNodes.count) 个")
-            } else if !myNodes.isEmpty {
-                log("没有融合入口，已同步 \(myNodes.count) 个节点（可直连）")
-            } else {
-                log("面板里既没有融合入口，也没有你的转发节点")
             }
         } catch {
             log("同步失败：\(error.localizedDescription)")
@@ -340,23 +264,34 @@ struct ContentView: View {
     private func importSubscription() async {
         importing = true
         defer { importing = false }
-        guard let url = URL(string: subURL.trimmingCharacters(in: .whitespaces)) else {
-            log("订阅地址无效")
-            return
-        }
         do {
-            let result = try await RawHTTP.request(url.absoluteString)
-            let data = result.body
-            let status = result.status
-            let nodes = SubscriptionParser.parse(data: data)
+            let result = try await RawHTTP.request(subURL.trimmingCharacters(in: .whitespaces), headers: ["User-Agent": "ClashForAndroid/2.5.12", "Accept": "*/*"])
+            let nodes = SubscriptionParser.parse(data: result.body)
             subNodes = nodes
-            log("订阅 HTTP \(status)，解析出 \(nodes.count) 个节点")
+            if let first = nodes.first { selectedNode = first.name }
+            log("订阅 HTTP \(result.status)，解析出 \(nodes.count) 个节点")
             if nodes.isEmpty {
-                let preview = String(data: data.prefix(120), encoding: .utf8) ?? ""
-                log("未识别到节点，内容开头：\(preview)")
+                let preview = String(data: result.body.prefix(200), encoding: .utf8) ?? ""
+                log("内容开头：\(preview)")
             }
         } catch {
             log("订阅导入失败：\(error.localizedDescription)")
+        }
+    }
+
+    private func connectSelected() {
+        guard let node = subNodes.first(where: { $0.name == selectedNode }) else {
+            log("请先选择节点")
+            return
+        }
+        do {
+            if coreRunning { core.stop(); coreRunning = false }
+            let config = ProxyCore.buildConfig(nodes: [node], port: 7890)
+            try core.start(singboxConfig: config)
+            coreRunning = true
+            log("已连接 \(node.name)，本地 SOCKS/HTTP 127.0.0.1:7890")
+        } catch {
+            log("连接失败：\(error.localizedDescription)")
         }
     }
 
@@ -365,18 +300,18 @@ struct ContentView: View {
             server?.stop()
             server = nil
             running = false
-            log("已停止")
+            log("已停止 SOCKS5")
             return
         }
-        guard !entries.isEmpty || directEndpoint != nil else { log("请先填写入口、选择节点或登录同步"); return }
-        let srv = Socks5Server(port: UInt16(port), entries: entries, token: token, fixedEndpoint: directEndpoint) { line in
+        guard !entries.isEmpty else { log("请先填写聚合入口"); return }
+        let srv = Socks5Server(port: UInt16(port), entries: entries, token: token) { line in
             DispatchQueue.main.async { self.log(line) }
         }
         do {
             try srv.start()
             server = srv
             running = true
-            log("启动成功")
+            log("SOCKS5 已启动 127.0.0.1:\(port)")
         } catch {
             log("启动失败: \(error)")
         }
@@ -386,25 +321,18 @@ struct ContentView: View {
         testing = true
         speed = "测速中…"
         let config = URLSessionConfiguration.ephemeral
-        config.connectionProxyDictionary = [
-            "SOCKSEnable": 1,
-            "SOCKSProxy": "127.0.0.1",
-            "SOCKSPort": port,
-        ]
+        config.connectionProxyDictionary = ["SOCKSEnable": 1, "SOCKSProxy": "127.0.0.1", "SOCKSPort": 7890]
         let session = URLSession(configuration: config)
-        let url = URL(string: "https://speed.cloudflare.com/__down?bytes=20000000")!
+        let url = URL(string: "https://speed.cloudflare.com/__down?bytes=10000000")!
         let started = Date()
         session.dataTask(with: url) { data, _, error in
             DispatchQueue.main.async {
                 testing = false
-                if let error {
-                    speed = "失败：\(error.localizedDescription)"
-                    return
-                }
+                if let error { speed = "失败：\(error.localizedDescription)"; return }
                 let bytes = data?.count ?? 0
                 let seconds = max(0.1, Date().timeIntervalSince(started))
                 let mbps = Double(bytes) * 8 / seconds / 1_000_000
-                speed = String(format: "%.1f Mbps（%.2f MB / %.2fs）", mbps, Double(bytes) / 1_000_000, seconds)
+                speed = String(format: "%.1f Mbps", mbps)
                 log(speed)
             }
         }.resume()
@@ -416,13 +344,11 @@ struct ContentView: View {
         var rest = String(raw[range.upperBound...])
         var suffix = ""
         if let hash = rest.firstIndex(of: "#") {
-            suffix = String(rest[hash...])
-            rest = String(rest[..<hash])
+            suffix = String(rest[hash...]); rest = String(rest[..<hash])
         }
         var query = ""
         if let q = rest.firstIndex(of: "?") {
-            query = String(rest[q...])
-            rest = String(rest[..<q])
+            query = String(rest[q...]); rest = String(rest[..<q])
         }
         if let at = rest.lastIndex(of: "@") {
             let user = String(rest[..<at])
@@ -431,7 +357,5 @@ struct ContentView: View {
         return scheme + host + ":" + port + query + suffix
     }
 
-    private func log(_ line: String) {
-        logs.append(line)
-    }
+    private func log(_ line: String) { logs.append(line) }
 }
