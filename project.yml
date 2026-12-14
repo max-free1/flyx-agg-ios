@@ -51,6 +51,10 @@ targets:
       path: SourcesExtension/Info.plist
       properties:
         CFBundleDisplayName: FlyxAgg Tunnel
+        CFBundleShortVersionString: "1.0"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.flyx.agg.tunnel
