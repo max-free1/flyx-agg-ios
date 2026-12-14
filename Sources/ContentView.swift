@@ -60,7 +60,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v3.8 · 兼容/全局").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v3.9 · 兼容/全局").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -159,13 +159,15 @@ struct ContentView: View {
             .disabled(subNodes.isEmpty || selectedNode.isEmpty)
 
             Toggle(isOn: Binding(
-                get: { running },
+                get: { coreRunning },
                 set: { value in
                     if value { startKernelLocal() } else { stopKernelLocal() }
                 }
             )) {
-                Text("代理开关（本地 7890）").font(.footnote)
+                Text(subNodes.isEmpty ? "代理开关（先导入订阅/选择节点）" : "代理开关（本地 7890）")
+                    .font(.footnote)
             }
+            .disabled(subNodes.isEmpty)
 
             HStack(spacing: 10) {
                 Button { toggle() } label: {
@@ -430,8 +432,8 @@ struct ContentView: View {
     }
 
     private func startKernelLocal() {
-        guard let node = subNodes.first(where: { $0.name == selectedNode }) else {
-            log("请先选择节点")
+        guard let node = subNodes.first(where: { $0.name == selectedNode }) ?? subNodes.first else {
+            log("没有可用节点：先登录同步或导入订阅")
             return
         }
         let config = ProxyCore.buildConfig(nodes: [node], port: 7890)
