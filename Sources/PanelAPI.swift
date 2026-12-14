@@ -30,9 +30,16 @@ final class PanelAPI {
         let online: Bool?
     }
 
+    struct SubRef: Decodable {
+        let id: Int64
+        let name: String?
+        let path: String
+    }
+
     struct SyncResult: Decodable {
         let groups: [Group]
         let nodes: [NodeItem]?
+        let subscriptions: [SubRef]?
         let entitled: Bool?
     }
 

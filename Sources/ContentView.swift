@@ -299,6 +299,17 @@ struct ContentView: View {
             let result = try await api.fetchGroups()
             groups = result.groups
             myNodes = result.nodes ?? []
+            if let sub = result.subscriptions?.first {
+                let full = base.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + sub.path
+                let fetched = try await RawHTTP.request(full, headers: ["User-Agent": "ClashForAndroid/2.5.12", "Accept": "*/*"])
+                let parsed = SubscriptionParser.parse(data: fetched.body)
+                subNodes = parsed
+                log("面板订阅 \(sub.name ?? "") HTTP \(fetched.status)，解析出 \(parsed.count) 个节点")
+                if parsed.isEmpty {
+                    let preview = String(data: fetched.body.prefix(160), encoding: .utf8) ?? ""
+                    log("订阅内容开头：\(preview)")
+                }
+            }
             if let first = result.groups.first {
                 apply(first)
                 log("同步成功：\(first.name)，节点 \(myNodes.count) 个")
