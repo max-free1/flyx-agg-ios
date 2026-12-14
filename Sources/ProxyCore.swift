@@ -44,6 +44,10 @@ final class ProxyCore {
             ]],
             "outbounds": outbounds,
             "route": ["final": outbounds[0]["tag"] as? String ?? "direct"],
+            "experimental": [
+                "cache_file": ["enabled": false],
+                "clash_api": ["external_controller": ""],
+            ],
         ]
         let data = (try? JSONSerialization.data(withJSONObject: config)) ?? Data("{}".utf8)
         return String(data: data, encoding: .utf8) ?? "{}"
