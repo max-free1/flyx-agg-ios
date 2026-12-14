@@ -24,6 +24,8 @@ struct ContentView: View {
     @State private var core = ProxyCore()
     @State private var coreRunning = false
     @State private var selectedNode = ""
+    @State private var routeMode = 0
+    @State private var exitIP = ""
 
     var body: some View {
         NavigationStack {
@@ -55,7 +57,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v3.0 · 全局代理").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v3.1 · 全局/规则").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -66,6 +68,9 @@ struct ContentView: View {
                     .clipShape(Capsule())
             }
             if !speed.isEmpty { Text(speed).font(.caption).foregroundStyle(.cyan) }
+            if !exitIP.isEmpty {
+                Text("出口 IP：\(exitIP)").font(.caption).foregroundStyle(.green)
+            }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).background(cardBackground)
     }
@@ -163,6 +168,12 @@ struct ContentView: View {
                 }
                 .buttonStyle(.bordered).disabled(!coreRunning || testing)
             }
+
+            Picker("代理模式", selection: $routeMode) {
+                Text("全局代理").tag(0)
+                Text("规则代理（国内直连）").tag(1)
+            }
+            .pickerStyle(.segmented)
 
             Button {
                 Task { await startGlobal() }
@@ -317,13 +328,29 @@ struct ContentView: View {
             log("请先选择节点")
             return
         }
-        let config = ProxyCore.buildConfig(nodes: [node], port: 7890, global: true)
+        let config = ProxyCore.buildConfig(nodes: [node], port: 7890, global: true, ruleMode: routeMode == 1)
         do {
             try await VPNManager.start(singboxConfig: config)
             log("已请求开启全局代理：\(node.name)")
+            Task { await checkExitIP() }
         } catch {
             log("全局代理失败：\(error.localizedDescription)")
         }
+    }
+
+    private func checkExitIP() async {
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        for urlText in ["https://api.ip.sb/ip", "https://ifconfig.me/ip", "https://ipinfo.io/ip"] {
+            guard let url = URL(string: urlText) else { continue }
+            if let (data, _) = try? await URLSession.shared.data(from: url),
+               let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !text.isEmpty, text.count < 64 {
+                exitIP = text
+                log("出口 IP：\(text)")
+                return
+            }
+        }
+        log("出口 IP 检测失败（代理可能没生效）")
     }
 
     private func toggle() {
