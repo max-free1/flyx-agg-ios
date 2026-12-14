@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.flyx
   deploymentTarget:
     iOS: "16.0"
+
 targets:
   FlyxAgg:
     type: application
@@ -12,43 +13,12 @@ targets:
         excludes:
           - Info.plist
           - "*.entitlements"
-    dependencies:
-      - framework: Libbox.xcframework
-        embed: true
-      - target: FlyxAggTunnel
-        embed: true
-  FlyxAggTunnel:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: SourcesExtension
-        excludes:
-          - Info.plist
-          - "*.entitlements"
-    info:
-      path: SourcesExtension/Info.plist
-      properties:
-        CFBundleDisplayName: FlyxAgg Tunnel
-    dependencies:
-      - framework: Libbox.xcframework
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.flyx.agg.tunnel
-        CODE_SIGN_STYLE: Manual
-        CODE_SIGNING_ALLOWED: NO
-        SWIFT_OBJC_BRIDGING_HEADER: SourcesExtension/Bridging.h
-        CODE_SIGN_ENTITLEMENTS: SourcesExtension/Extension.entitlements
-        OTHER_LDFLAGS:
-          - "-force_load"
-          - "$(SRCROOT)/Libbox.xcframework/ios-arm64/Libbox.framework/Libbox"
     info:
       path: Sources/Info.plist
       properties:
         CFBundleDisplayName: FlyxAgg
         UILaunchScreen: {}
-        NSLocalNetworkUsageDescription: 需要访问本地回环地址提供 SOCKS5 代理
-        UIBackgroundModes:
-          - fetch
+        NSLocalNetworkUsageDescription: 需要访问本地面板与订阅地址
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         CFBundleShortVersionString: "3.0"
@@ -63,3 +33,33 @@ targets:
         OTHER_LDFLAGS:
           - "-force_load"
           - "$(SRCROOT)/Libbox.xcframework/ios-arm64/Libbox.framework/Libbox"
+    dependencies:
+      - framework: Libbox.xcframework
+        embed: true
+      - target: FlyxAggTunnel
+        embed: true
+
+  FlyxAggTunnel:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SourcesExtension
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+    info:
+      path: SourcesExtension/Info.plist
+      properties:
+        CFBundleDisplayName: FlyxAgg Tunnel
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.flyx.agg.tunnel
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: NO
+        SWIFT_OBJC_BRIDGING_HEADER: SourcesExtension/Bridging.h
+        CODE_SIGN_ENTITLEMENTS: SourcesExtension/Extension.entitlements
+        OTHER_LDFLAGS:
+          - "-force_load"
+          - "$(SRCROOT)/Libbox.xcframework/ios-arm64/Libbox.framework/Libbox"
+    dependencies:
+      - framework: Libbox.xcframework
