@@ -55,7 +55,7 @@ final class ProxyCore {
             "inbounds": global ? [[
                 "type": "tun",
                 "tag": "tun-in",
-                "address": ["172.19.0.1/30"],
+                "inet4_address": ["172.19.0.1/30"],
                 "mtu": 9000,
                 "auto_route": false,
                 "strict_route": false,
