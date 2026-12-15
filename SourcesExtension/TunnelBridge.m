@@ -42,10 +42,9 @@
     NEIPv4Settings *ipv4 = [[NEIPv4Settings alloc] initWithAddresses:addresses subnetMasks:masks];
     ipv4.includedRoutes = @[[NEIPv4Route defaultRoute]];
     settings.IPv4Settings = ipv4;
-    settings.DNSSettings = [[NEDNSSettings alloc] initWithServers:@[@"1.1.1.1", @"8.8.8.8"]];
-    if (settings.dnsSettings) {
-        settings.dnsSettings.matchDomains = @[@""];
-    }
+    NEDNSSettings *dns = [[NEDNSSettings alloc] initWithServers:@[@"1.1.1.1", @"8.8.8.8"]];
+    dns.matchDomains = @[@""];
+    settings.DNSSettings = dns;
 
     dispatch_semaphore_t sem = dispatch_semaphore_create(0);
     __block NSError *setError = nil;
