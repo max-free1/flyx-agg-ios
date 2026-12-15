@@ -79,6 +79,9 @@ final class ProxyCore {
                     "enabled": false,
                     "path": cachePath(),
                 ],
+                "clash_api": [
+                    "external_controller": "127.0.0.1:9090",
+                ],
             ],
         ]
         let data = (try? JSONSerialization.data(withJSONObject: config)) ?? Data("{}".utf8)

@@ -32,6 +32,8 @@ struct ContentView: View {
     @State private var vpnMode = 1
     @State private var exitIP = ""
     @State private var vpnStatus = "未连接"
+    @State private var usage = "—"
+    @State private var usageTimer: Timer?
 
     var body: some View {
         NavigationStack {
@@ -66,7 +68,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v4.7 · 代理连接").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v4.8 · 状态/用量").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -80,6 +82,7 @@ struct ContentView: View {
             if !exitIP.isEmpty {
                 Text("出口 IP：\(exitIP)").font(.caption).foregroundStyle(.green)
             }
+            Text("使用情况：\(usage)").font(.caption).foregroundStyle(.secondary)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).background(cardBackground)
     }
@@ -408,9 +411,34 @@ struct ContentView: View {
         }
     }
 
+    private func startUsagePolling() {
+        usageTimer?.invalidate()
+        usageTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { _ in
+            Task {
+                guard let result = try? await RawHTTP.request("http://127.0.0.1:9090/connections", headers: ["Accept": "application/json"]),
+                      let obj = try? JSONSerialization.jsonObject(with: result.body) as? [String: Any] else { return }
+                let down = (obj["downloadTotal"] as? NSNumber)?.doubleValue ?? 0
+                let up = (obj["uploadTotal"] as? NSNumber)?.doubleValue ?? 0
+                let fmt = { (v: Double) in ByteCountFormatter.string(fromByteCount: Int64(v), countStyle: .binary) }
+                await MainActor.run {
+                    usage = "↑ \(fmt(up))  ↓ \(fmt(down))"
+                }
+            }
+        }
+    }
+
+    private func stopUsagePolling() {
+        usageTimer?.invalidate()
+        usageTimer = nil
+        usage = "—"
+    }
+
     private func connectVPN() async {
         if vpnStatus == "已连接" {
             await VPNManager.stop()
+            core.stop()
+            coreRunning = false
+            stopUsagePolling()
             vpnStatus = "已断开"
             log("已断开连接")
             return
@@ -433,12 +461,16 @@ struct ContentView: View {
             try await VPNManager.start(singboxConfig: config, mode: "proxy")
             log("已请求开启全局代理：\(node.name)")
             vpnStatus = "连接中…"
+            startUsagePolling()
             Task {
                 for _ in 0..<6 {
                     try? await Task.sleep(nanoseconds: 1_500_000_000)
                     let status = await VPNManager.status()
                     vpnStatus = statusText(status)
                     if status == .connected { break }
+                }
+                if await VPNManager.status() != .connected {
+                    vpnStatus = "VPN 未启动"
                 }
                 let message = await VPNManager.providerMessage()
                 if !message.isEmpty && message != "ok" {
