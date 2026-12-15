@@ -69,7 +69,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v5.4 · 延迟/日志").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v5.5 · 连通检测").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -472,6 +472,15 @@ struct ContentView: View {
         }
         guard let node = subNodes.first(where: { $0.name == selectedNode }) else {
             log("请先选择节点")
+            return
+        }
+        // 先测 TCP 连通性，节点不可达时直接提示，避免内核启动后 i/o timeout。
+        if let ms = await NodeLatency.measure(host: node.server, port: node.port) {
+            latency[node.name] = ms
+            log("节点 TCP 连通，延迟 \(ms) ms")
+        } else {
+            latency[node.name] = -1
+            log("节点 TCP 不可达（\(node.server):\(node.port) 超时）：请换节点或检查服务器防火墙/端口")
             return
         }
         let config = ProxyCore.buildConfig(
