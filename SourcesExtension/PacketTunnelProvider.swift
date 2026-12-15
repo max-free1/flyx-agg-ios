@@ -42,8 +42,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 NEIPv4Route(destinationAddress: "1.1.1.1", subnetMask: "255.255.255.255"),
                 NEIPv4Route(destinationAddress: "8.8.8.8", subnetMask: "255.255.255.255"),
             ]
-            settings.IPv4Settings = ipv4
-            settings.DNSSettings = NEDNSSettings(servers: ["1.1.1.1", "8.8.8.8"])
+            settings.ipv4Settings = ipv4
+            settings.dnsSettings = NEDNSSettings(servers: ["1.1.1.1", "8.8.8.8"])
             let proxy = NEProxySettings()
             let server = NEProxyServer(address: "127.0.0.1", port: proxyPort)
             proxy.httpServer = server
