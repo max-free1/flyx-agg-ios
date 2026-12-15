@@ -24,7 +24,7 @@
 
     // 用 libbox 给的参数构造隧道设置（和 sing-box 官方客户端一致）。
     NEPacketTunnelNetworkSettings *settings = [[NEPacketTunnelNetworkSettings alloc] initWithTunnelRemoteAddress:@"172.19.0.1"];
-    settings.mtu = @(options.getMTU);
+    settings.MTU = @(options.getMTU);
     id<LibboxRoutePrefixIterator> prefixes = [options getInet4Address];
     NSMutableArray<NSString *> *addresses = [NSMutableArray array];
     NSMutableArray<NSString *> *masks = [NSMutableArray array];
@@ -41,8 +41,8 @@
     }
     NEIPv4Settings *ipv4 = [[NEIPv4Settings alloc] initWithAddresses:addresses subnetMasks:masks];
     ipv4.includedRoutes = @[[NEIPv4Route defaultRoute]];
-    settings.ipv4Settings = ipv4;
-    settings.dnsSettings = [[NEDNSSettings alloc] initWithServers:@[@"1.1.1.1", @"8.8.8.8"]];
+    settings.IPv4Settings = ipv4;
+    settings.DNSSettings = [[NEDNSSettings alloc] initWithServers:@[@"1.1.1.1", @"8.8.8.8"]];
     if (settings.dnsSettings) {
         settings.dnsSettings.matchDomains = @[@""];
     }
