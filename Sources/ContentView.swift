@@ -63,7 +63,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v3.9 · 兼容/全局").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v4.1 · 连接/模式").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -230,12 +230,6 @@ struct ContentView: View {
                 Text("当前是 lite 版：没有 VPN 扩展，只能用本地代理（127.0.0.1:7890）")
                     .font(.caption2).foregroundStyle(.orange)
             }
-            Picker("连接方式", selection: $vpnMode) {
-                Text("兼容代理（HTTP/HTTPS）").tag(0)
-                Text("全局 TUN").tag(1)
-            }
-            .pickerStyle(.segmented)
-
             Picker("代理模式", selection: $routeMode) {
                 Text("全局代理").tag(0)
                 Text("规则代理（国内直连）").tag(1)
@@ -243,9 +237,9 @@ struct ContentView: View {
             .pickerStyle(.segmented)
 
             Button {
-                Task { await startGlobal() }
+                Task { await connectVPN() }
             } label: {
-                Label("开启全局代理（全部 App 走节点）", systemImage: "network")
+                Label(vpnStatus == "已连接" ? "断开连接" : "连接", systemImage: vpnStatus == "已连接" ? "stop.fill" : "bolt.fill")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -263,18 +257,6 @@ struct ContentView: View {
             }
             .buttonStyle(.bordered)
             .disabled(!VPNManager.hasTunnel)
-
-            Button {
-                Task {
-                    await VPNManager.stop()
-                    vpnStatus = "已断开"
-                    log("全局代理已关闭")
-                }
-            } label: {
-                Label("关闭全局代理", systemImage: "xmark.circle")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
 
             Text("内核代理开启后，本地 SOCKS/HTTP 在 127.0.0.1:7890；SOCKS5 聚合在 127.0.0.1:\(port)。")
                 .font(.caption2).foregroundStyle(.secondary)
@@ -407,21 +389,25 @@ struct ContentView: View {
         }
     }
 
-    private func startGlobal() async {
+    private func connectVPN() async {
+        if vpnStatus == "已连接" {
+            await VPNManager.stop()
+            vpnStatus = "已断开"
+            log("已断开连接")
+            return
+        }
         guard let node = subNodes.first(where: { $0.name == selectedNode }) else {
             log("请先选择节点")
             return
         }
-        let compat = vpnMode == 0
         let config = ProxyCore.buildConfig(
             nodes: [node],
             port: 7890,
-            global: !compat,
-            ruleMode: routeMode == 1,
-            compatPort: compat ? 7899 : nil
+            global: true,
+            ruleMode: routeMode == 1
         )
         do {
-            try await VPNManager.start(singboxConfig: config, mode: compat ? "proxy" : "tunnel")
+            try await VPNManager.start(singboxConfig: config, mode: "tunnel")
             log("已请求开启全局代理：\(node.name)")
             vpnStatus = "连接中…"
             Task {
