@@ -25,6 +25,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let proto = protocolConfiguration as? NETunnelProviderProtocol
         let config = (proto?.providerConfiguration?["singboxConfig"] as? String) ?? ""
         let mode = (proto?.providerConfiguration?["mode"] as? String) ?? "proxy"
+        AggLog.write("providerConfiguration keys: \(proto?.providerConfiguration?.keys.map { "\($0)" } ?? [])")
         AggLog.write("mode=\(mode) configLen=\(config.count)")
         guard !config.isEmpty else {
             throw NSError(domain: "flyx.tunnel", code: 1, userInfo: [NSLocalizedDescriptionKey: "没有下发配置"])
@@ -48,6 +49,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         var createError: NSError?
         guard let service = LibboxNewService(config, bridge, &createError) else {
+            lastError = createError?.localizedDescription ?? "内核创建失败"
+            AggLog.write("libbox create error: \(lastError)")
+            // 兼容代理模式下即使内核起不来也先把隧道立住，错误写进日志返回给 App。
+            if mode == "proxy" { return }
             throw createError ?? NSError(domain: "flyx.tunnel", code: 2, userInfo: [NSLocalizedDescriptionKey: "内核创建失败"])
         }
         do {
@@ -59,6 +64,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         } catch {
             lastError = error.localizedDescription
             AggLog.write("libbox error: \(error.localizedDescription)")
+            if mode == "proxy" { return }
             throw error
         }
     }
