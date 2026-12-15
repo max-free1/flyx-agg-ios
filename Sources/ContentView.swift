@@ -69,7 +69,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v5.6 · 订阅修复").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v5.7 · 精简/协议").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -207,30 +207,12 @@ struct ContentView: View {
             .buttonStyle(.borderedProminent)
             .disabled(subNodes.isEmpty || selectedNode.isEmpty)
 
-            Toggle(isOn: Binding(
-                get: { coreRunning },
-                set: { value in
-                    if value { startKernelLocal() } else { stopKernelLocal() }
-                }
-            )) {
-                Text(subNodes.isEmpty ? "代理开关（先导入订阅/选择节点）" : "代理开关（本地 7890）")
-                    .font(.footnote)
+            Button { runTest() } label: {
+                Label(testing ? "测速中" : "通过当前代理测速", systemImage: "speedometer")
+                    .frame(maxWidth: .infinity)
             }
-            .disabled(subNodes.isEmpty)
-
-            HStack(spacing: 10) {
-                Button { toggle() } label: {
-                    Label(running ? "停止 SOCKS5" : "启动 SOCKS5", systemImage: running ? "stop.fill" : "play.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-
-                Button { runTest() } label: {
-                    Label(testing ? "测速中" : "测速", systemImage: "speedometer")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered).disabled(!coreRunning || testing)
-            }
+            .buttonStyle(.bordered)
+            .disabled(vpnStatus != "已连接" || testing)
 
             HStack {
                 Text("VPN 状态").font(.caption2).foregroundStyle(.secondary)

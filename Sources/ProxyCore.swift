@@ -334,6 +334,17 @@ final class ProxyCore {
             if let sni = query["sni"] { tls["server_name"] = sni }
             if query["insecure"] == "1" || query["insecure"] == "true" || query["insecure"] == nil { tls["insecure"] = true }
             item["tls"] = tls
+            if let obfs = query["obfs"], !obfs.isEmpty {
+                item["obfs"] = ["type": obfs, "password": query["obfs-password"] ?? ""]
+            }
+            return item
+        case "anytls":
+            guard !userInfo.isEmpty else { return nil }
+            var item: [String: Any] = ["type": "anytls", "server": host, "server_port": port, "password": userInfo]
+            var tls: [String: Any] = ["enabled": true]
+            if let sni = query["sni"] { tls["server_name"] = sni }
+            if query["insecure"] == "1" { tls["insecure"] = true }
+            item["tls"] = tls
             return item
         case "tuic":
             let kv = userInfo.split(separator: ":", maxSplits: 1)
