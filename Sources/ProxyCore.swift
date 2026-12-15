@@ -6,6 +6,13 @@ final class ProxyCore {
     private var service: LibboxBoxService?
     private let bridge = FLXPlatformBridge()
 
+    init() {
+        bridge.onLog = { line in
+            NSLog("sing-box: %@", line)
+            LogStore.shared.append("sing-box: " + line)
+        }
+    }
+
     var isRunning: Bool { service != nil }
 
     func start(singboxConfig: String) throws {
@@ -142,7 +149,39 @@ final class ProxyCore {
             item["password"] = fields["password"] ?? ""
         case "hysteria2", "hy2":
             item["type"] = "hysteria2"
+            item["password"] = fields["auth"] ?? fields["password"] ?? ""
+        case "hysteria":
+            item["type"] = "hysteria"
+            item["auth_str"] = fields["auth-str"] ?? fields["auth_str"] ?? ""
+            item["up_mbps"] = Int(fields["up"] ?? "10") ?? 10
+            item["down_mbps"] = Int(fields["down"] ?? "50") ?? 50
+        case "tuic":
+            item["type"] = "tuic"
+            item["uuid"] = fields["uuid"] ?? ""
             item["password"] = fields["password"] ?? ""
+        case "anytls":
+            item["type"] = "anytls"
+            item["password"] = fields["password"] ?? ""
+        case "socks5", "socks":
+            item["type"] = "socks"
+            if let user = fields["username"] { item["username"] = user }
+            if let pass = fields["password"] { item["password"] = pass }
+        case "http":
+            item["type"] = "http"
+            if let user = fields["username"] { item["username"] = user }
+            if let pass = fields["password"] { item["password"] = pass }
+            if fields["tls"] == "true" { item["tls"] = ["enabled": true] }
+        case "snell":
+            item["type"] = "snell"
+            item["psk"] = fields["psk"] ?? ""
+        case "ssh":
+            item["type"] = "ssh"
+            item["user"] = fields["username"] ?? ""
+            item["password"] = fields["password"] ?? ""
+        case "wireguard":
+            item["type"] = "wireguard"
+            item["private_key"] = fields["private-key"] ?? ""
+            if let addr = fields["ip"] { item["local_address"] = [addr] }
         default:
             return nil
         }

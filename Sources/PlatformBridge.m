@@ -29,6 +29,8 @@
 - (BOOL)usePlatformDefaultInterfaceMonitor { return NO; }
 - (BOOL)usePlatformInterfaceGetter { return NO; }
 - (BOOL)useProcFS { return NO; }
-- (void)writeLog:(NSString *)message {}
+- (void)writeLog:(NSString *)message {
+    if (self.onLog && message) { self.onLog(message); }
+}
 
 @end

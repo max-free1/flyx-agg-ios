@@ -23,6 +23,7 @@ struct ContentView: View {
     @State private var subNodes: [ProxyNode] = []
     @State private var importing = false
     @State private var savedSubs: [SavedSub] = SavedSub.load()
+    @State private var latency: [String: Int] = [:]
     @State private var newSubName = ""
     @State private var showAddSub = false
     @State private var core = ProxyCore()
@@ -68,7 +69,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v5.3 · Hysteria2 修复").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v5.4 · 延迟/日志").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -161,7 +162,7 @@ struct ContentView: View {
                     .font(.caption2).foregroundStyle(.secondary)
                 Picker("选择节点", selection: $selectedNode) {
                     ForEach(subNodes) { node in
-                        Text("\(node.name) · \(node.type.uppercased())").tag(node.name)
+                        Text("\(node.name) · \(node.type.uppercased())\(latency[node.name].map { " · \($0) ms" } ?? "")").tag(node.name)
                     }
                 }
                 .pickerStyle(.menu)
@@ -169,6 +170,10 @@ struct ContentView: View {
                     Text("\(node.server):\(node.port) → \(node.engine)")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
+                Button("测所有节点延迟") {
+                    Task { await measureAll() }
+                }
+                .font(.caption2)
                 Button("导出改写列表") {
                     let lines = subNodes.compactMap { node -> String? in
                         guard let raw = node.raw else { return nil }
@@ -292,11 +297,13 @@ struct ContentView: View {
         }
     }
 
+    @ObservedObject private var logStore = LogStore.shared
+
     private var logCard: some View {
         card(title: "日志", icon: "text.alignleft") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(logs.suffix(80), id: \.self) { line in
+                    ForEach(Array(logs.suffix(80)) + logStore.lines.suffix(120), id: \.self) { line in
                         Text(line).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
                     }
                 }
@@ -440,6 +447,17 @@ struct ContentView: View {
         usageTimer?.invalidate()
         usageTimer = nil
         usage = "—"
+    }
+
+    private func measureAll() async {
+        for node in subNodes {
+            if let ms = await NodeLatency.measure(host: node.server, port: node.port) {
+                latency[node.name] = ms
+            } else {
+                latency[node.name] = -1
+            }
+        }
+        log("延迟测试完成")
     }
 
     private func connectVPN() async {
