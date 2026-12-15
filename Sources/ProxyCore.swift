@@ -9,7 +9,7 @@ final class ProxyCore {
     init() {
         bridge.onLog = { line in
             NSLog("sing-box: %@", line)
-            LogStore.shared.append("sing-box: " + line)
+            LogStore.shared.append("sing-box: " + (line ?? ""))
         }
     }
 
