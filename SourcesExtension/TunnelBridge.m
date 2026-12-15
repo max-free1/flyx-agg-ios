@@ -53,14 +53,18 @@
         [provider setTunnelNetworkSettings:settings completionHandler:^(NSError * _Nullable err) {
             setError = err;
             if (!err) {
-                @try {
-                    id flow = [provider valueForKey:@"packetFlow"];
-                    if (flow) {
-                        NSNumber *fdNumber = [flow valueForKeyPath:@"socket.fileDescriptor"];
-                        if (fdNumber) { fdResult = fdNumber.intValue; }
+                // 先用 libbox 自带的扫描（和 sing-box 官方客户端一致），再退回 KVC。
+                fdResult = LibboxGetTunnelFileDescriptor();
+                if (fdResult < 0) {
+                    @try {
+                        id flow = [provider valueForKey:@"packetFlow"];
+                        if (flow) {
+                            NSNumber *fdNumber = [flow valueForKeyPath:@"socket.fileDescriptor"];
+                            if (fdNumber) { fdResult = fdNumber.intValue; }
+                        }
+                    } @catch (__unused NSException *exception) {
+                        fdResult = -1;
                     }
-                } @catch (__unused NSException *exception) {
-                    fdResult = -1;
                 }
             }
             dispatch_semaphore_signal(sem);
