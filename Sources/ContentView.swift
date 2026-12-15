@@ -303,7 +303,7 @@ struct ContentView: View {
         card(title: "日志", icon: "text.alignleft") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(logs.suffix(80)) + logStore.lines.suffix(120), id: \.self) { line in
+                    ForEach(Array((Array(logs.suffix(80)) + logStore.lines.suffix(120)).enumerated()), id: \.offset) { _, line in
                         Text(line).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
                     }
                 }
