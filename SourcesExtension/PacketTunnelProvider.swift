@@ -33,14 +33,17 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         bridge.provider = self
         if mode == "proxy" {
-            // 兼容模式：系统 HTTP/HTTPS 代理指向主 App 内的 sing-box（127.0.0.1:proxyPort）。
+            // 代理模式：接管默认路由但排除回环和 DNS，系统 HTTP/HTTPS 代理指向扩展内 mixed 入站。
             let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
-            // 给一个地址但不放任何路由：流量仍走原网络，只有系统代理被改写，
-            // 否则 iOS 会把全部流量灌进没有路由的隧道导致「无网络」。
             let ipv4 = NEIPv4Settings(addresses: ["172.19.0.1"], subnetMasks: ["255.255.255.252"])
-            ipv4.includedRoutes = []
-            ipv4.excludedRoutes = []
-            settings.ipv4Settings = ipv4
+            ipv4.includedRoutes = [NEIPv4Route.default()]
+            ipv4.excludedRoutes = [
+                NEIPv4Route(destinationAddress: "127.0.0.0", subnetMask: "255.0.0.0"),
+                NEIPv4Route(destinationAddress: "1.1.1.1", subnetMask: "255.255.255.255"),
+                NEIPv4Route(destinationAddress: "8.8.8.8", subnetMask: "255.255.255.255"),
+            ]
+            settings.IPv4Settings = ipv4
+            settings.DNSSettings = NEDNSSettings(servers: ["1.1.1.1", "8.8.8.8"])
             let proxy = NEProxySettings()
             let server = NEProxyServer(address: "127.0.0.1", port: proxyPort)
             proxy.httpServer = server
@@ -50,10 +53,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             proxy.matchDomains = [""]
             settings.proxySettings = proxy
             try await setTunnelNetworkSettings(settings)
-            AggLog.write("proxy settings applied -> 127.0.0.1:\(proxyPort)")
-            lastError = ""
-            return
+            AggLog.write("proxy settings applied -> embedded mixed 127.0.0.1:\(proxyPort)")
         } else {
+
             // TUN 模式：设置和 utun fd 都由 openTun 回调从系统 packetFlow 获取，
             // 不自己再开 utun（会干扰系统隧道）。
         }
