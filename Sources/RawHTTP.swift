@@ -51,7 +51,7 @@ enum RawHTTP {
         if let body { payload.append(body) }
 
         let connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: UInt16(port))!, using: .tcp)
-        let response = try await withCheckedThrowingContinuation { continuation in
+        let response: Response = try await withCheckedThrowingContinuation { continuation in
             var received = Data()
             var finished = false
             func finish(_ result: Result<Response, Error>) {
