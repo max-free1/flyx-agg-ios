@@ -25,7 +25,7 @@ enum VPNManager {
         }
         // 复用已有 VPN 配置，只在第一次连接时创建。
         let managers = try await NETunnelProviderManager.loadAllFromPreferences()
-        let manager = managers?.first ?? NETunnelProviderManager()
+        let manager = managers.first ?? NETunnelProviderManager()
         let proto = NETunnelProviderProtocol()
         proto.providerBundleIdentifier = tunnelBundleID
         proto.serverAddress = "flyx"
