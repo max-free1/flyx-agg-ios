@@ -41,9 +41,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             settings.proxySettings = proxy
             try await setTunnelNetworkSettings(settings)
         } else {
-            // TUN 模式：设置由 openTun 回调按 libbox 参数来完成，这里只准备备用 utun。
-            utun = openUtun()
-            bridge.utunFD = utun
+            // TUN 模式：设置和 utun fd 都由 openTun 回调从系统 packetFlow 获取，
+            // 不自己再开 utun（会干扰系统隧道）。
         }
         var createError: NSError?
         guard let service = LibboxNewService(config, bridge, &createError) else {

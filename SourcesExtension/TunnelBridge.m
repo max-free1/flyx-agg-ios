@@ -22,7 +22,6 @@
         return NO;
     }
 
-    // 用 libbox 给的参数构造隧道设置（和 sing-box 官方客户端一致）。
     NEPacketTunnelNetworkSettings *settings = [[NEPacketTunnelNetworkSettings alloc] initWithTunnelRemoteAddress:@"172.19.0.1"];
     settings.MTU = @(options.getMTU);
     id<LibboxRoutePrefixIterator> prefixes = [options getInet4Address];
@@ -46,36 +45,38 @@
     dns.matchDomains = @[@""];
     settings.DNSSettings = dns;
 
-    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    // 必须在后台队列设置，避免在某些调用线程上与 NE 回调死锁。
     __block NSError *setError = nil;
-    [provider setTunnelNetworkSettings:settings completionHandler:^(NSError * _Nullable err) {
-        setError = err;
-        dispatch_semaphore_signal(sem);
-    }];
+    __block int32_t fdResult = -1;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        [provider setTunnelNetworkSettings:settings completionHandler:^(NSError * _Nullable err) {
+            setError = err;
+            if (!err) {
+                @try {
+                    id flow = [provider valueForKey:@"packetFlow"];
+                    if (flow) {
+                        NSNumber *fdNumber = [flow valueForKeyPath:@"socket.fileDescriptor"];
+                        if (fdNumber) { fdResult = fdNumber.intValue; }
+                    }
+                } @catch (__unused NSException *exception) {
+                    fdResult = -1;
+                }
+            }
+            dispatch_semaphore_signal(sem);
+        }];
+    });
     dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)));
     if (setError) {
         if (error) { *error = setError; }
         return NO;
     }
-
-    @try {
-        id flow = [provider valueForKey:@"packetFlow"];
-        if (flow) {
-            NSNumber *fdNumber = [flow valueForKeyPath:@"socket.fileDescriptor"];
-            if (fdNumber && fdNumber.intValue >= 0) {
-                if (ret0_) { *ret0_ = fdNumber.intValue; }
-                return YES;
-            }
-        }
-    } @catch (__unused NSException *exception) {
-        // 拿不到 fd 时退回自己打开的 utun
+    if (fdResult < 0) {
+        if (error) { *error = [NSError errorWithDomain:@"flyx.tunnel" code:5 userInfo:@{NSLocalizedDescriptionKey: @"无法从 packetFlow 获取 utun fd"}]; }
+        return NO;
     }
-    if (self.utunFD >= 0) {
-        if (ret0_) { *ret0_ = self.utunFD; }
-        return YES;
-    }
-    if (error) { *error = [NSError errorWithDomain:@"flyx.tunnel" code:5 userInfo:@{NSLocalizedDescriptionKey: @"无法获取 utun fd"}]; }
-    return NO;
+    if (ret0_) { *ret0_ = fdResult; }
+    return YES;
 }
 - (NSString *)packageNameByUid:(int32_t)uid error:(NSError **)error { return @""; }
 - (LibboxWIFIState *)readWIFIState { return nil; }
