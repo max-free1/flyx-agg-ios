@@ -41,7 +41,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             settings.proxySettings = proxy
             try await setTunnelNetworkSettings(settings)
         } else {
-            try await applySettings()
+            // TUN 模式：设置由 openTun 回调按 libbox 参数来完成，这里只准备备用 utun。
             utun = openUtun()
             bridge.utunFD = utun
         }
