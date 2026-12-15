@@ -149,6 +149,9 @@ final class ProxyCore {
         if fields["tls"] == "true" || fields["tls"] == "1" || type == "trojan" || type == "hysteria2" {
             var tls: [String: Any] = ["enabled": true]
             if let sni = fields["servername"] ?? fields["sni"] { tls["server_name"] = sni }
+            if type == "hysteria2" && fields["skip-cert-verify"] != "false" {
+                tls["insecure"] = true
+            }
             if let fp = fields["client-fingerprint"] {
                 tls["utls"] = ["enabled": true, "fingerprint": fp]
             }
@@ -291,7 +294,7 @@ final class ProxyCore {
             item["password"] = userInfo
             var tls: [String: Any] = ["enabled": true]
             if let sni = query["sni"] { tls["server_name"] = sni }
-            if query["insecure"] == "1" { tls["insecure"] = true }
+            if query["insecure"] == "1" || query["insecure"] == "true" || query["insecure"] == nil { tls["insecure"] = true }
             item["tls"] = tls
             return item
         case "tuic":
