@@ -8,7 +8,7 @@ struct ContentView: View {
     @AppStorage("agg.token") private var token = ""
     @AppStorage("agg.port") private var port = 1080
 
-    @State private var username = ""
+    @AppStorage("panel.user") private var username = ""
     @State private var password = ""
     @State private var groups: [PanelAPI.Group] = []
     @State private var myNodes: [PanelAPI.NodeItem] = []
@@ -27,8 +27,8 @@ struct ContentView: View {
     @State private var showAddSub = false
     @State private var core = ProxyCore()
     @State private var coreRunning = false
-    @State private var selectedNode = ""
-    @State private var routeMode = 0
+    @AppStorage("agg.selectedNode") private var selectedNode = ""
+    @AppStorage("agg.ruleMode") private var routeMode = 0
     @State private var vpnMode = 1
     @State private var exitIP = ""
     @State private var vpnStatus = "未连接"
@@ -50,6 +50,9 @@ struct ContentView: View {
                 LinearGradient(colors: [Color(red: 0.05, green: 0.07, blue: 0.12), Color(red: 0.08, green: 0.12, blue: 0.2)],
                                startPoint: .top, endPoint: .bottom).ignoresSafeArea()
             )
+            .onAppear {
+                if subNodes.isEmpty { subNodes = loadNodes() }
+            }
             .navigationTitle("FlyxAgg")
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -63,7 +66,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v4.1 · 连接/模式").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v4.2 · 连接/模式").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -333,7 +336,8 @@ struct ContentView: View {
                 let fetched = try await RawHTTP.request(full, headers: ["User-Agent": "ClashForAndroid/2.5.12", "Accept": "*/*"])
                 let parsed = SubscriptionParser.parse(data: fetched.body)
                 subNodes = parsed
-                if let first = parsed.first { selectedNode = first.name }
+                saveNodes(parsed)
+                if parsed.contains(where: { $0.name == selectedNode }) == false, let first = parsed.first { selectedNode = first.name }
                 log("面板订阅 \(sub.name ?? "") HTTP \(fetched.status)，解析出 \(parsed.count) 个节点")
                 if parsed.isEmpty {
                     let preview = String(data: fetched.body.prefix(200), encoding: .utf8) ?? ""
@@ -362,7 +366,8 @@ struct ContentView: View {
             let result = try await RawHTTP.request(subURL.trimmingCharacters(in: .whitespaces), headers: ["User-Agent": "ClashForAndroid/2.5.12", "Accept": "*/*"])
             let nodes = SubscriptionParser.parse(data: result.body)
             subNodes = nodes
-            if let first = nodes.first { selectedNode = first.name }
+            saveNodes(nodes)
+            if nodes.contains(where: { $0.name == selectedNode }) == false, let first = nodes.first { selectedNode = first.name }
             log("订阅 HTTP \(result.status)，解析出 \(nodes.count) 个节点")
             if nodes.isEmpty {
                 let preview = String(data: result.body.prefix(200), encoding: .utf8) ?? ""
@@ -538,6 +543,17 @@ struct ContentView: View {
             return scheme + user + "@" + host + ":" + port + query + suffix
         }
         return scheme + host + ":" + port + query + suffix
+    }
+
+    private func saveNodes(_ nodes: [ProxyNode]) {
+        if let data = try? JSONEncoder().encode(nodes) {
+            UserDefaults.standard.set(data, forKey: "savedNodes")
+        }
+    }
+
+    private func loadNodes() -> [ProxyNode] {
+        guard let data = UserDefaults.standard.data(forKey: "savedNodes") else { return [] }
+        return (try? JSONDecoder().decode([ProxyNode].self, from: data)) ?? []
     }
 
     private func log(_ line: String) { logs.append(line) }

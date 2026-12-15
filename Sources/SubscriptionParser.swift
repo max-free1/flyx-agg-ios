@@ -1,7 +1,7 @@
 import Foundation
 
 /// 一条订阅节点：协议、地址、端口，以及建议使用的内核。
-struct ProxyNode: Identifiable, Decodable {
+struct ProxyNode: Identifiable, Codable {
     let id = UUID()
     let name: String
     let type: String

@@ -23,10 +23,9 @@ enum VPNManager {
         guard hasTunnel else {
             throw NSError(domain: "flyx.vpn", code: 10, userInfo: [NSLocalizedDescriptionKey: "当前是 lite 版，没有 VPN 扩展，请安装 vpn 版"])
         }
-        // 清掉旧配置，避免 iOS 提示「需要更新」。
-        await reset()
+        // 复用已有 VPN 配置，只在第一次连接时创建。
         let managers = try await NETunnelProviderManager.loadAllFromPreferences()
-        let manager = managers.first ?? NETunnelProviderManager()
+        let manager = managers?.first ?? NETunnelProviderManager()
         let proto = NETunnelProviderProtocol()
         proto.providerBundleIdentifier = tunnelBundleID
         proto.serverAddress = "flyx"
