@@ -29,7 +29,7 @@ enum VPNManager {
         let proto = NETunnelProviderProtocol()
         proto.providerBundleIdentifier = tunnelBundleID
         proto.serverAddress = "flyx"
-        proto.providerConfiguration = ["singboxConfig": singboxConfig, "mode": mode]
+        proto.providerConfiguration = ["singboxConfig": singboxConfig, "mode": mode, "proxyPort": 7890]
         manager.protocolConfiguration = proto
         manager.localizedDescription = "FlyxAgg"
         manager.isEnabled = true

@@ -25,6 +25,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let proto = protocolConfiguration as? NETunnelProviderProtocol
         let config = (proto?.providerConfiguration?["singboxConfig"] as? String) ?? ""
         let mode = (proto?.providerConfiguration?["mode"] as? String) ?? "proxy"
+        let proxyPort = (proto?.providerConfiguration?["proxyPort"] as? Int) ?? 7890
         AggLog.write("providerConfiguration keys: \(proto?.providerConfiguration?.keys.map { "\($0)" } ?? [])")
         AggLog.write("mode=\(mode) configLen=\(config.count)")
         guard !config.isEmpty else {
@@ -32,10 +33,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         bridge.provider = self
         if mode == "proxy" {
-            // 兼容模式：不接管路由，把系统 HTTP/HTTPS 代理指到扩展内的 mixed 入站。
+            // 兼容模式：系统 HTTP/HTTPS 代理指向主 App 内的 sing-box（127.0.0.1:proxyPort）。
             let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
             let proxy = NEProxySettings()
-            let server = NEProxyServer(address: "127.0.0.1", port: 7899)
+            let server = NEProxyServer(address: "127.0.0.1", port: proxyPort)
             proxy.httpServer = server
             proxy.httpsServer = server
             proxy.httpEnabled = true
@@ -43,6 +44,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             proxy.matchDomains = [""]
             settings.proxySettings = proxy
             try await setTunnelNetworkSettings(settings)
+            AggLog.write("proxy settings applied -> 127.0.0.1:\(proxyPort)")
+            lastError = ""
+            return
         } else {
             // TUN 模式：设置和 utun fd 都由 openTun 回调从系统 packetFlow 获取，
             // 不自己再开 utun（会干扰系统隧道）。
