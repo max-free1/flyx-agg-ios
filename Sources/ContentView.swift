@@ -66,7 +66,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v4.3 · 连接/模式").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v4.4 · 日志").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -247,6 +247,20 @@ struct ContentView: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(selectedNode.isEmpty || !VPNManager.hasTunnel)
+
+            Button {
+                let url = FileManager.default
+                    .containerURL(forSecurityApplicationGroupIdentifier: "group.com.flyx.agg")?
+                    .appendingPathComponent("agg.log")
+                let text = url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+                log("---- 扩展日志 ----")
+                text.split(separator: "\n").suffix(30).forEach { log(String($0)) }
+                log("---- 结束 ----")
+            } label: {
+                Label("查看扩展日志", systemImage: "doc.text.magnifyingglass")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
 
             Button {
                 Task {

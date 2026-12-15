@@ -21,9 +21,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     private func setUpTunnel(options: [String: NSObject]?) async throws {
+        AggLog.write("startTunnel begin")
         let proto = protocolConfiguration as? NETunnelProviderProtocol
         let config = (proto?.providerConfiguration?["singboxConfig"] as? String) ?? ""
         let mode = (proto?.providerConfiguration?["mode"] as? String) ?? "proxy"
+        AggLog.write("mode=\(mode) configLen=\(config.count)")
         guard !config.isEmpty else {
             throw NSError(domain: "flyx.tunnel", code: 1, userInfo: [NSLocalizedDescriptionKey: "没有下发配置"])
         }
@@ -49,11 +51,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             throw createError ?? NSError(domain: "flyx.tunnel", code: 2, userInfo: [NSLocalizedDescriptionKey: "内核创建失败"])
         }
         do {
+            AggLog.write("starting libbox")
             try service.start()
             self.service = service
             lastError = ""
+            AggLog.write("libbox started")
         } catch {
             lastError = error.localizedDescription
+            AggLog.write("libbox error: \(error.localizedDescription)")
             throw error
         }
     }
