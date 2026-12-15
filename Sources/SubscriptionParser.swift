@@ -81,9 +81,10 @@ enum SubscriptionParser {
         guard text.contains("proxies:") else { return nil }
         var nodes: [ProxyNode] = []
         var current: [String: String]?
+        var stack: [(Int, String)] = []
         var inProxies = false
 
-        for rawLine in text.split(separator: "\n") {
+        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("proxies:") {
                 inProxies = true
@@ -94,14 +95,27 @@ enum SubscriptionParser {
                 inProxies = false
                 continue
             }
-            if line.hasPrefix("-") {
+            let indent = rawLine.prefix { $0 == " " }.count
+            var content = line
+            var isNewItem = false
+            if content.hasPrefix("- ") {
+                isNewItem = true
+                content = String(content.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+            } else if content == "-" {
+                continue
+            }
+            if isNewItem {
                 if let item = current.flatMap(makeNode) { nodes.append(item) }
                 current = [:]
-                if let kv = keyValue(String(line.dropFirst())) {
-                    current?[kv.0] = kv.1
-                }
-            } else if let kv = keyValue(line) {
-                current?[kv.0] = kv.1
+                stack = []
+            }
+            guard let kv = keyValue(content), current != nil else { continue }
+            while let top = stack.last, top.0 >= indent { stack.removeLast() }
+            let fullKey = (stack.map { $0.1 } + [kv.0]).joined(separator: ".")
+            if kv.1.isEmpty {
+                stack.append((indent, kv.0))
+            } else {
+                current?[fullKey] = kv.1
             }
         }
         if let item = current.flatMap(makeNode) { nodes.append(item) }

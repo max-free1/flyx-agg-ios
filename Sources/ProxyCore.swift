@@ -88,6 +88,30 @@ final class ProxyCore {
         return String(data: data, encoding: .utf8) ?? "{}"
     }
 
+    /// 给外部客户端（SFI/Shadowrocket）用的干净配置：去掉本机 clash api 与缓存路径。
+    static func exportConfig(nodes: [ProxyNode], port: Int = 7890) -> String {
+        var outbounds: [[String: Any]] = []
+        for node in nodes {
+            var item: [String: Any]?
+            if let raw = node.raw { item = outbound(from: raw) }
+            if item == nil, let fields = node.fields { item = outbound(fromClash: fields) }
+            guard var built = item else { continue }
+            built["tag"] = "proxy"
+            outbounds.append(built)
+        }
+        outbounds.append(["type": "direct", "tag": "direct"])
+        let config: [String: Any] = [
+            "log": ["level": "warn", "timestamp": true],
+            "inbounds": [[
+                "type": "mixed", "tag": "mixed-in", "listen": "127.0.0.1", "listen_port": port,
+            ]],
+            "outbounds": outbounds,
+            "route": ["final": "proxy"],
+        ]
+        let data = (try? JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted])) ?? Data("{}".utf8)
+        return String(data: data, encoding: .utf8) ?? "{}"
+    }
+
     /// 沙盒里可写的缓存路径（缓存实际关闭，但部分版本仍会打开文件）。
     static func cachePath() -> String {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
@@ -125,12 +149,30 @@ final class ProxyCore {
         if fields["tls"] == "true" || fields["tls"] == "1" || type == "trojan" || type == "hysteria2" {
             var tls: [String: Any] = ["enabled": true]
             if let sni = fields["servername"] ?? fields["sni"] { tls["server_name"] = sni }
+            if let fp = fields["client-fingerprint"] {
+                tls["utls"] = ["enabled": true, "fingerprint": fp]
+            }
+            if fields["skip-cert-verify"] == "true" { tls["insecure"] = true }
+            var reality: [String: Any] = [:]
+            if let pbk = fields["reality-opts.public-key"] { reality["public_key"] = pbk }
+            if let sid = fields["reality-opts.short-id"] { reality["short_id"] = sid }
+            if !reality.isEmpty {
+                tls["reality"] = reality
+                if tls["utls"] == nil { tls["utls"] = ["enabled": true, "fingerprint": "chrome"] }
+            }
             item["tls"] = tls
         }
+        if let flow = fields["flow"], !flow.isEmpty { item["flow"] = flow }
         if let network = fields["network"], network == "ws" {
-            var ws: [String: Any] = ["type": "ws", "path": fields["ws-path"] ?? fields["path"] ?? "/"]
-            if let host = fields["ws-host"] ?? fields["host"] { ws["headers"] = ["Host": host] }
+            var ws: [String: Any] = ["type": "ws",
+                                     "path": fields["ws-opts.path"] ?? fields["path"] ?? "/"]
+            if let host = fields["ws-opts.headers.Host"] ?? fields["ws-host"] ?? fields["host"] {
+                ws["headers"] = ["Host": host]
+            }
             item["transport"] = ws
+        } else if let network = fields["network"], network == "grpc" {
+            item["transport"] = ["type": "grpc",
+                                 "service_name": fields["grpc-opts.grpc-service-name"] ?? ""]
         }
         return item
     }

@@ -68,7 +68,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v5.1 · 状态/导出").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v5.2 · Reality 支持").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -279,7 +279,7 @@ struct ContentView: View {
             .disabled(!VPNManager.hasTunnel)
 
             if let node = subNodes.first(where: { $0.name == selectedNode }) {
-                let exported = ProxyCore.buildConfig(nodes: [node], port: 7890)
+                let exported = ProxyCore.exportConfig(nodes: [node])
                 ShareLink(item: exported) {
                     Label("导出 sing-box 配置（给 SFI/Shadowrocket 导入）", systemImage: "square.and.arrow.up")
                         .frame(maxWidth: .infinity)
