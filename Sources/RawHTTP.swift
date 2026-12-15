@@ -7,9 +7,11 @@ enum RawHTTP {
     struct Response {
         let status: Int
         let body: Data
+        var location: String? = nil
+        var baseURL: URL? = nil
     }
 
-    static func request(_ rawURL: String, method: String = "GET", headers: [String: String] = [:], body: Data? = nil) async throws -> Response {
+    static func request(_ rawURL: String, method: String = "GET", headers: [String: String] = [:], body: Data? = nil, redirects: Int = 0) async throws -> Response {
         var text = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.lowercased().hasPrefix("http://") && !text.lowercased().hasPrefix("https://") {
             text = "http://" + text
@@ -17,6 +19,7 @@ enum RawHTTP {
         guard let url = URL(string: text), let host = url.host else {
             throw NSError(domain: "flyx", code: 10, userInfo: [NSLocalizedDescriptionKey: "地址无效"])
         }
+        let baseURL = url
         let scheme = (url.scheme ?? "http").lowercased()
         let port = url.port ?? (scheme == "https" ? 443 : 80)
         let path = url.path.isEmpty ? "/" : url.path
@@ -34,14 +37,21 @@ enum RawHTTP {
         }
 
         var head = "\(method) \(path)\(query) HTTP/1.1\r\nHost: \(hostHeader)\r\nConnection: close\r\n"
-        for (key, value) in headers { head += "\(key): \(value)\r\n" }
+        var allHeaders = headers
+        if allHeaders.keys.first(where: { $0.lowercased() == "accept-encoding" }) == nil {
+            allHeaders["Accept-Encoding"] = "identity"
+        }
+        if allHeaders.keys.first(where: { $0.lowercased() == "user-agent" }) == nil {
+            allHeaders["User-Agent"] = "ClashForAndroid/2.5.12"
+        }
+        for (key, value) in allHeaders { head += "\(key): \(value)\r\n" }
         if let body { head += "Content-Length: \(body.count)\r\n" }
         head += "\r\n"
         var payload = Data(head.utf8)
         if let body { payload.append(body) }
 
         let connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: UInt16(port))!, using: .tcp)
-        return try await withCheckedThrowingContinuation { continuation in
+        let response = try await withCheckedThrowingContinuation { continuation in
             var received = Data()
             var finished = false
             func finish(_ result: Result<Response, Error>) {
@@ -78,6 +88,12 @@ enum RawHTTP {
                 finish(.failure(NSError(domain: "flyx", code: 11, userInfo: [NSLocalizedDescriptionKey: "请求超时"])))
             }
         }
+        // 跟随 301/302/307/308 重定向
+        if [301, 302, 303, 307, 308].contains(response.status), redirects < 3,
+           let location = response.location, let next = URL(string: location, relativeTo: baseURL) {
+            return try await request(next.absoluteString, method: method, headers: headers, body: body, redirects: redirects + 1)
+        }
+        return response
     }
 
     private static func parse(_ data: Data, error: Error?) -> Result<Response, Error> {
@@ -98,7 +114,9 @@ enum RawHTTP {
             bodyData = Data(raw)
         }
         bodyText = ""
-        return .success(Response(status: status, body: bodyData))
+        let location = lines.first(where: { $0.lowercased().hasPrefix("location:") })
+            .map { $0.components(separatedBy: ":").dropFirst().joined(separator: ":").trimmingCharacters(in: .whitespaces) }
+        return .success(Response(status: status, body: bodyData, location: location))
     }
 
     private static func dechunk(_ text: String) -> Data {

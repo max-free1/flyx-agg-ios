@@ -69,7 +69,7 @@ struct ContentView: View {
                     .font(.system(size: 30)).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FlyxAgg").font(.title2.bold())
-                    Text("内核版 v5.5 · 连通检测").font(.caption).foregroundStyle(.secondary)
+                    Text("内核版 v5.6 · 订阅修复").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(coreRunning ? "内核运行中" : "未连接")
@@ -292,7 +292,7 @@ struct ContentView: View {
                 .buttonStyle(.bordered)
             }
 
-            Text("内核代理开启后，本地 SOCKS/HTTP 在 127.0.0.1:7890；SOCKS5 聚合在 127.0.0.1:\(port)。")
+            Text("内核代理开启后，本地 SOCKS/HTTP 在 127.0.0.1:7890；SOCKS5 聚合在 127.0.0.1:\(port)。HTTP 代理模式仅转发 TCP，UDP/QUIC 需要 TUN 模式。")
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }
