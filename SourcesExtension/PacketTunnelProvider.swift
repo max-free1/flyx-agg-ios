@@ -35,6 +35,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         if mode == "proxy" {
             // 兼容模式：系统 HTTP/HTTPS 代理指向主 App 内的 sing-box（127.0.0.1:proxyPort）。
             let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
+            // 给一个地址但不放任何路由：流量仍走原网络，只有系统代理被改写，
+            // 否则 iOS 会把全部流量灌进没有路由的隧道导致「无网络」。
+            let ipv4 = NEIPv4Settings(addresses: ["172.19.0.1"], subnetMasks: ["255.255.255.252"])
+            ipv4.includedRoutes = []
+            ipv4.excludedRoutes = []
+            settings.ipv4Settings = ipv4
             let proxy = NEProxySettings()
             let server = NEProxyServer(address: "127.0.0.1", port: proxyPort)
             proxy.httpServer = server
